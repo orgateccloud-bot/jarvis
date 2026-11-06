@@ -12,7 +12,7 @@ teto do aluno é o teto mensal que o JARVIS já tem (CostLedger), com o mesmo mo
 
 No modo economia o plano desce uma camada com effort low (Fable → Opus, Opus → Sonnet, Sonnet → Haiku); no teto, o
 Claude pausa até o mês seguinte. O aluno não troca de modelo por prefixo (/opus, /fable): fica no plano que comprou.
-Ver docs/analise-ultra-jarvis.md no Trilhum: o Fable a R$ 75 dá prejuízo no uso típico sem este teto.
+Ver docs/analise-ultra-jarvis.md: o Fable a R$ 75 dá prejuízo no uso típico sem este teto.
 """
 
 from __future__ import annotations
