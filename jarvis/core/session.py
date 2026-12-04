@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import aclosing
@@ -32,6 +33,81 @@ MAX_STEPS = 6          # iterações do loop agêntico por turno
 MAX_JSON_RETRIES = 2   # reemissões quando a entrada de ferramenta chega ilegível
 
 
+def _blocos(m: dict) -> list[dict]:
+    return m["content"] if isinstance(m.get("content"), list) else []
+
+
+def _e_chamada(b: dict) -> bool:
+    return str(b.get("type", "")).endswith("tool_use")       # tool_use, server_tool_use, mcp_tool_use
+
+
+def _sem_fonte(b: dict, vivas: set) -> bool:
+    """O bloco nasceu dentro de uma chamada (`caller`: web_search ou ferramenta local rodada por um
+    code_execution) que não está mais na conversa."""
+    fonte = (b.get("caller") or {}).get("tool_id")
+    return fonte is not None and fonte not in vivas
+
+
+def fechar_ferramentas_orfas(history: list[dict]) -> int:
+    """Tira os server_tool_use (code_execution, web_search...) que ficaram sem o bloco de resultado, e junto
+    tudo o que dependia deles.
+
+    Uma resposta cortada (pause_turn no último passo, max_tokens, conexão que caiu) pode gravar a chamada sem o
+    resultado; a partir daí a API recusa a conversa inteira com 400 ("tool use ... was found without a
+    corresponding ..._tool_result block") e o JARVIS para de responder. O resultado pode vir numa mensagem
+    seguinte (a resposta parou para uma ferramenta local com o code_execution ainda rodando), então a busca é na
+    conversa inteira. Ao tirar uma chamada, saem também os blocos cujo `caller` aponta para ela e os resultados
+    deles; senão a API recusa com "source tool ... not found". O mesmo vale para conversas gravadas antes desta
+    correção, em que a chamada já sumiu e só os dependentes e o resultado ficaram. Só vale fora de um turno em
+    andamento: no meio do loop, o pause_turn precisa da chamada pendente para retomar. Devolve quantos blocos
+    tirou.
+    """
+    blocos = [b for m in history for b in _blocos(m)]
+    resultados = {b.get("tool_use_id") for b in blocos if str(b.get("type", "")).endswith("_tool_result")}
+    chamadas = {b.get("id") for b in blocos if _e_chamada(b)}
+    vivas = chamadas - {b.get("id") for b in blocos
+                        if b.get("type") == "server_tool_use" and b.get("id") not in resultados}
+    while dependentes := {b.get("id") for b in blocos
+                          if _e_chamada(b) and b.get("id") in vivas and _sem_fonte(b, vivas)}:
+        vivas -= dependentes
+
+    def sai(b: dict) -> bool:
+        if _sem_fonte(b, vivas):
+            return True
+        if _e_chamada(b):
+            return b.get("id") not in vivas
+        return str(b.get("type", "")).endswith("tool_result") and b.get("tool_use_id") not in vivas
+
+    tirados = 0
+    for m in history:
+        restantes = [b for b in _blocos(m) if not sai(b)]
+        if len(restantes) == len(_blocos(m)):
+            continue
+        tirados += len(_blocos(m)) - len(restantes)
+        m["content"] = restantes
+        if m.get("role") == "assistant" and all(b.get("type") == "thinking" for b in restantes):
+            restantes.append({"type": "text", "text": "(a ferramenta foi interrompida antes do resultado)"})
+        elif not restantes:  # mensagem do usuário só com resultados de ferramentas tiradas
+            restantes.append({"type": "text", "text": "(resultado de ferramenta interrompida)"})
+    return tirados
+
+
+def mensagens_de_texto(history: list[dict]) -> list[dict]:
+    """O que a conversa mostra na tela: só pergunta e resposta, sem notas de sistema nem blocos de ferramenta. Passos
+    seguidos de um mesmo turno viram uma resposta só, como no HUD ao vivo."""
+    saida: list[dict] = []
+    for m in history:
+        if m.get("role") == "user" and isinstance(m.get("content"), str):
+            saida.append({"role": "user", "text": m["content"]})
+        elif m.get("role") == "assistant":
+            texto = "".join(b.get("text", "") for b in _blocos(m) if b.get("type") == "text")
+            if texto and saida and saida[-1]["role"] == "jarvis":
+                saida[-1]["text"] += f"\n\n{texto}"
+            elif texto:
+                saida.append({"role": "jarvis", "text": texto})
+    return saida
+
+
 class SessionStore:
     """Persiste cada histórico em dados/sessions/<id>.json. Depois de `idle` sem uso, a conversa é arquivada em
     dados/sessions/arquivo/ e começa outra vazia: o histórico não cresce sem fim (custo) e a continuidade fica
@@ -48,10 +124,24 @@ class SessionStore:
     def history(self, session_id: str) -> list[dict]:
         path = self.root / f"{session_id}.json"
         if session_id not in self._cache:
-            self._cache[session_id] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            self._cache[session_id] = []
             if path.exists():
+                gravado = path.read_text(encoding="utf-8")
+                self._cache[session_id] = json.loads(gravado)
                 self._last[session_id] = datetime.fromtimestamp(path.stat().st_mtime)
+                if n := fechar_ferramentas_orfas(self._cache[session_id]):  # conversa gravada antes da correção
+                    copia = self._guardar_original(session_id, gravado)
+                    logger.warning(f"sessão {session_id}: {n} bloco(s) de ferramenta sem par removido(s); "
+                                   f"original em {copia}")
         return self._cache[session_id]
+
+    def _guardar_original(self, session_id: str, gravado: str) -> Path:
+        """Cópia do histórico como estava antes do reparo, em dados/sessions/arquivo/ (reversível)."""
+        arquivo = self.root / "arquivo"
+        arquivo.mkdir(exist_ok=True)
+        destino = arquivo / f"{session_id}-antes-do-reparo-{self.clock():%Y%m%d-%H%M%S}.json"
+        destino.write_text(gravado, encoding="utf-8")
+        return destino
 
     def rollover_if_idle(self, session_id: str) -> bool:
         """Arquiva a conversa se ficou parada além do limite. True se começou uma conversa nova."""
@@ -117,6 +207,19 @@ class Conversation:
             self._avisos.pop(session_id, None)
             return self.store.nova(session_id)
 
+    def pergunta(self, message: str) -> str:
+        """A pergunta como entra na conversa e aparece na tela: sem o prefixo de camada e com CPF e CNPJ mascarados."""
+        return sanitizar(strip_force(message), salt=self.salt)
+
+    def mensagens(self, session_id: str, limite: int = 40) -> dict:
+        """Últimas mensagens para o HUD repor a tela depois do F5. `conversa` identifica esta conversa (a nota do
+        primeiro turno traz data e hora) e `total` deixa o HUD saber até onde a tela foi limpa."""
+        history = self.store.history(session_id)
+        texto = mensagens_de_texto(history)
+        inicio = json.dumps(history[:2], ensure_ascii=False, sort_keys=True).encode()
+        return {"conversa": hashlib.sha256(inicio).hexdigest()[:12] if history else "", "total": len(texto),
+                "mensagens": texto[-limite:]}
+
     async def turn(self, session_id: str, message: str) -> AsyncIterator[StreamEvent]:
         lock = self._locks.setdefault(session_id, asyncio.Lock())
         async with lock, aclosing(self._turn(session_id, message)) as agen:
@@ -135,11 +238,12 @@ class Conversation:
         yield StreamEvent(
             type="route",
             data={"rota": decision.route.value, "modelo": decision.model or "regras", "effort": decision.effort,
-                  "motivo": decision.reason, "orcamento": budget.value, "nova_conversa": nova},
+                  "motivo": decision.reason, "orcamento": budget.value, "nova_conversa": nova,
+                  "area": decision.area},
         )
 
         history = self.store.history(session_id)
-        history.append({"role": "user", "content": sanitizar(strip_force(message), salt=self.salt)})
+        history.append({"role": "user", "content": self.pergunta(message)})
         route = decision.route
         texts: list[str] = []
         total = TurnOutcome(text="", model=decision.model or "regras")
@@ -178,6 +282,9 @@ class Conversation:
                 history.append({"role": "assistant", "content": [{"type": "text", "text": notice}]})
             completed = True
         finally:
+            # fim do turno: nenhuma chamada de ferramenta de servidor pode ficar sem resultado no histórico
+            if n := fechar_ferramentas_orfas(history):
+                logger.warning(f"turno terminou com {n} bloco(s) de ferramenta de servidor sem par; removido(s)")
             if not completed:
                 # turno interrompido (cliente desconectou, erro): fecha o histórico de forma válida
                 self._close_dangling(history)
@@ -247,7 +354,9 @@ class Conversation:
                 route = escalate(route)
                 model = self.tiers.model(route)
                 yield route
-                yield StreamEvent(type="error", data=f"Recusa no modelo simples; escalando para {model}.")
+                yield StreamEvent(type="route", data={"rota": route.value, "modelo": model, "effort": effort,
+                                                      "motivo": "recusa no modelo simples", "area": decision.area})
+                yield StreamEvent(type="aviso", data=f"Recusa no modelo simples; escalando para {model}.")
                 step -= 1
                 continue
 

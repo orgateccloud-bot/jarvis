@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { FRAG, VERT } from './shaders.js'
-import { fpsAlvo, proximoQuadro } from './pacing.js'
+import { VERT, fragDoAstro } from './shaders.js'
+import { fpsAlvo, proximoQuadro, pulsoDaEspera } from './pacing.js'
 import { TIERS, hexToRgb } from '../lib/tiers.js'
+import { ASTRO, astroDe } from '../lib/astro.js'
+import { TRANSICAO_MS, flameLim } from '../spike/params.js'
+
+const SOL_MAIN = { x: 0, y: 0.13, r: 0.105 }
+const easeInOutCubic = p => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2)
 
 function shader(gl, type, src) {
   const s = gl.createShader(type)
@@ -35,18 +40,21 @@ function noiseTexture(gl) {
 }
 
 /**
- * Cosmos em tela cheia atrás da interface: universo em expansão, galáxia espiral e sol flamejante.
+ * Cosmos em tela cheia atrás da interface: universo em expansão, galáxia espiral e o astro do centro
+ * (sol flamejante no JARVIS principal, um planeta nos outros; ver lib/astro.js).
  *
- * state: 'idle' | 'listening' | 'thinking' | 'speaking'
- * tier: chave de TIERS (regras | simples | media | complexa) — define a classe estelar do sol
- * alert: tinge de classe M e dispara a ejeção de massa coronal
+ * state: 'idle' | 'listening' | 'thinking' | 'speaking' | 'waiting' (esperando uma aprovação)
+ * tier: chave de TIERS (regras | simples | media | complexa) — define a classe estelar do sol (ou da luz do planeta)
+ * alert: tinge de classe M e dispara a ejeção de massa coronal (no planeta, a aurora)
  * energyRef: ref 0..1 "chutado" a cada trecho/palavra; decai sozinho
  * statsRef: opcional, recebe { fps, scale } para diagnóstico
+ * astro: chave de ASTROS; o padrão é o deste JARVIS (a bancada troca por ?astro=)
  */
-export default function CosmosScene({ state = 'idle', tier = 'regras', alert = false, energyRef, statsRef }) {
+export default function CosmosScene({ state = 'idle', tier = 'regras', alert = false, energyRef, statsRef, sun = SOL_MAIN,
+  astro = ASTRO }) {
   const canvasRef = useRef(null)
-  const target = useRef({ state, tier, alert })
-  target.current = { state, tier, alert }
+  const target = useRef({ state, tier, alert, sun })
+  target.current = { state, tier, alert, sun }
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -56,7 +64,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       return
     }
     const names = ['uRes', 'uTime', 'uExpand', 'uSpin', 'uListen', 'uThink', 'uSpeak', 'uEnergy',
-      'uAlert', 'uBoot', 'uTemp', 'uGiant', 'uTint', 'uSun', 'uSunR', 'uWave']
+      'uAlert', 'uBoot', 'uTemp', 'uGiant', 'uTint', 'uSun', 'uSunR', 'uFlameLim', 'uWave']
     // recursos de GPU: criados na montagem e recriados do zero no webglcontextrestored
     let vs, fs, prog, buf, tex, parallel
     let U = null
@@ -66,7 +74,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
     const createResources = () => {
       canvas.classList.add('cosmos-fallback') // gradiente enquanto o shader compila
       vs = shader(gl, gl.VERTEX_SHADER, VERT)
-      fs = shader(gl, gl.FRAGMENT_SHADER, FRAG)
+      fs = shader(gl, gl.FRAGMENT_SHADER, fragDoAstro(astroDe(astro).id))
       prog = gl.createProgram()
       gl.attachShader(prog, vs)
       gl.attachShader(prog, fs)
@@ -129,10 +137,25 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
     const tierOf = tg => TIERS[tg.alert ? 'alerta' : tg.tier] || TIERS.regras
     const t0 = tierOf(target.current)
     const cur = {
-      listen: 0, think: 0, speak: 0, energy: 0, alert: 0, boot: 0,
+      listen: 0, think: 0, speak: 0, wait: 0, energy: 0, alert: 0, boot: 0,
       temp: t0.temp, giant: t0.giant, tint: hexToRgb(t0.galaxy),
       expand: 0, spin: 0, clock: 0,
     }
+    // SPIKE: o sol anda entre repouso e modo palco por interpolação no tempo (mesma curva e duração do CSS dos painéis)
+    const sol = { ...target.current.sun, de: null, para: target.current.sun, t0: 0 }
+    const moverSol = now => {
+      const alvo = target.current.sun
+      if (alvo !== sol.para) Object.assign(sol, { de: { x: sol.x, y: sol.y, r: sol.r }, para: alvo, t0: now })
+      if (!sol.de) return false
+      const p = Math.min(1, (now - sol.t0) / TRANSICAO_MS)
+      const e = easeInOutCubic(p)
+      sol.x = lerp(sol.de.x, sol.para.x, e)
+      sol.y = lerp(sol.de.y, sol.para.y, e)
+      sol.r = lerp(sol.de.r, sol.para.r, e)
+      if (p >= 1) sol.de = null
+      return p < 1
+    }
+
     let raf = 0
     let last = performance.now()
     let marca = last // cadência do limite de quadros (pacing.js)
@@ -155,8 +178,10 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       gl.uniform1f(U.uTemp, cur.temp)
       gl.uniform1f(U.uGiant, cur.giant)
       gl.uniform3fv(U.uTint, cur.tint)
-      gl.uniform2f(U.uSun, 0, mobile ? 0.17 : 0.13)
-      gl.uniform1f(U.uSunR, mobile ? 0.085 : 0.105)
+      const r = mobile ? 0.085 : sol.r
+      gl.uniform2f(U.uSun, mobile ? 0 : sol.x, mobile ? 0.17 : sol.y)
+      gl.uniform1f(U.uSunR, r)
+      gl.uniform1f(U.uFlameLim, flameLim(r))
       // onda de voz: aparece falando e pulsa com a energia de cada trecho
       gl.uniform1f(U.uWave, cur.speak * (0.25 + 0.75 * cur.energy))
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -177,8 +202,8 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
         raf = requestAnimationFrame(frame)
         return
       }
-      // limite de quadros: 30 fps em repouso e escutando, 60 fps pensando ou falando
-      const fps = fpsAlvo(target.current.state)
+      // limite de quadros: 30 fps em repouso e escutando, 60 fps pensando, falando ou com o sol em movimento
+      const fps = moverSol(now) ? 60 : fpsAlvo(target.current.state)
       const prox = proximoQuadro(now, marca, fps)
       if (prox === null) {
         raf = requestAnimationFrame(frame)
@@ -209,10 +234,11 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       cur.listen = lerp(cur.listen, tg.state === 'listening' ? 1 : 0, k)
       cur.think = lerp(cur.think, tg.state === 'thinking' ? 1 : 0, k)
       cur.speak = lerp(cur.speak, tg.state === 'speaking' ? 1 : 0, k)
+      cur.wait = lerp(cur.wait, tg.state === 'waiting' ? 1 : 0, k)
       cur.alert = lerp(cur.alert, tg.alert ? 1 : 0, k)
       cur.boot = Math.min(1, cur.boot + dt / 3.2)
       if (energyRef) {
-        cur.energy = Math.max(cur.energy * Math.exp(-dt * 3), energyRef.current || 0)
+        cur.energy = Math.max(cur.energy * Math.exp(-dt * 3), energyRef.current || 0, cur.wait * pulsoDaEspera(cur.clock))
         energyRef.current = (energyRef.current || 0) * Math.exp(-dt * 6)
       }
       const t = tierOf(tg)
@@ -223,8 +249,8 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       cur.tint = cur.tint.map((v, i) => lerp(v, tint[i], k * 0.8))
 
       cur.clock += dt
-      cur.expand += dt * (1 + 2.2 * cur.think + 0.8 * cur.speak - 0.5 * cur.listen)
-      cur.spin += dt * (0.025 + 0.09 * cur.think - 0.01 * cur.listen)
+      cur.expand += dt * (1 + 2.2 * cur.think + 0.8 * cur.speak - 0.5 * cur.listen - 0.6 * cur.wait)
+      cur.spin += dt * (0.025 + 0.09 * cur.think - 0.01 * cur.listen - 0.015 * cur.wait)
 
       draw()
       raf = requestAnimationFrame(frame)
@@ -271,7 +297,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
         const tier = tierOf(tg)
         Object.assign(cur, {
           listen: tg.state === 'listening' ? 1 : 0, think: tg.state === 'thinking' ? 1 : 0,
-          speak: tg.state === 'speaking' ? 1 : 0, alert: tg.alert ? 1 : 0, boot: 1,
+          speak: tg.state === 'speaking' ? 1 : 0, wait: tg.state === 'waiting' ? 1 : 0, alert: tg.alert ? 1 : 0, boot: 1,
           energy: tg.state === 'speaking' ? energy : 0, temp: tier.temp, giant: tier.giant,
           tint: hexToRgb(tier.galaxy), clock: t, expand: t * 1.5, spin: t * 0.05,
         })
@@ -289,7 +315,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       canvas.removeEventListener('webglcontextrestored', onRestored)
       deleteResources()
     }
-  }, [energyRef, statsRef])
+  }, [energyRef, statsRef, astro])
 
   return <canvas ref={canvasRef} className="cosmos" aria-hidden="true" />
 }
