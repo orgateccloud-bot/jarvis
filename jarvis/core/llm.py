@@ -12,7 +12,7 @@ import psutil
 from loguru import logger
 
 from .contracts import StreamEvent
-from .costs import price_usage
+from .costs import price_usage, tentativas_cobradas
 
 SYSTEM_PROMPT = """Você é o J.A.R.V.I.S., assistente pessoal de {nome}, rodando no PC dele.
 
@@ -65,6 +65,8 @@ WEB_SEARCH_USD = 0.01  # busca na web cobrada à parte (US$ 10 por mil)
 # Resumo automático no servidor ao passar deste tamanho (mínimo da API: 50 mil). Abaixo de 100 mil o Haiku
 # não entra na tabela de prompt longo (5x) e as regravações de cache ficam baratas.
 COMPACT_AT = 60_000
+# Ferramentas de servidor: no início do bloco a entrada ainda não chegou, então o resumo diz só o que ela faz.
+SERVER_TOOL_INICIO = {"web_search": "Buscando na web", "web_fetch": "Lendo a página"}
 
 
 @dataclass
@@ -161,7 +163,13 @@ class ClaudeBrain:
         try:
             async with self.client.beta.messages.stream(**params) as stream:
                 async for event in stream:
-                    if event.type == "content_block_delta":
+                    if event.type == "content_block_start" and event.content_block.type == "server_tool_use":
+                        nome = event.content_block.name
+                        yield StreamEvent(type="tool", data={
+                            "fase": "inicio", "nome": nome,
+                            "resumo": SERVER_TOOL_INICIO.get(nome, "Rodando no sandbox"),
+                        })
+                    elif event.type == "content_block_delta":
                         if event.delta.type == "thinking_delta" and event.delta.thinking:
                             yield StreamEvent(type="thinking", data=event.delta.thinking)
                         elif event.delta.type == "text_delta":
@@ -186,22 +194,21 @@ class ClaudeBrain:
             logger.warning(f"Recusa de {model} (categoria={category})")
 
         u = final.usage
-        cache_read = u.cache_read_input_tokens or 0
-        cache_write = u.cache_creation_input_tokens or 0
         served_by = final.model or model
         searches = getattr(getattr(u, "server_tool_use", None), "web_search_requests", 0) or 0
+        tentativas = tentativas_cobradas(u, model, served_by)
+        _, entrada, saida, leitura, escrita = zip(*tentativas, strict=True)
         yield TurnOutcome(
             text=text,
             model=served_by,
             content=[b.to_dict() for b in final.content],
             stop_reason=final.stop_reason,
-            input_tokens=u.input_tokens,
-            output_tokens=u.output_tokens,
-            cache_read_tokens=cache_read,
-            cache_write_tokens=cache_write,
+            input_tokens=sum(entrada),
+            output_tokens=sum(saida),
+            cache_read_tokens=sum(leitura),
+            cache_write_tokens=sum(escrita),
             web_searches=searches,
-            cost_usd=round(price_usage(served_by, u.input_tokens, u.output_tokens, cache_read, cache_write)
-                           + searches * WEB_SEARCH_USD, 6),
+            cost_usd=round(sum(price_usage(*t) for t in tentativas) + searches * WEB_SEARCH_USD, 6),
         )
 
 

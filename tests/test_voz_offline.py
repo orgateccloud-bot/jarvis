@@ -33,3 +33,4 @@ def test_local_passa_e_externo_e_barrado(trava):
         udp.sendto(b"x", ("8.8.8.8", 53))
     udp.close()
     assert offline.bloqueadas() == antes + 3
+
