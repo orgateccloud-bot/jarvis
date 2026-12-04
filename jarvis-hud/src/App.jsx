@@ -5,14 +5,15 @@ import { SPIKE } from './spike/params.js'
 import { alvoSol } from './spike/arranjo.js'
 import './spike/spike.css'
 import TopBar from './components/TopBar.jsx'
-import { CostCard, NeuralCard, VitalsCard } from './components/Cards.jsx'
+import { AvisosCard, CostCard, NeuralCard, VitalsCard } from './components/Cards.jsx'
 import Transcript from './components/Transcript.jsx'
 import CommandDock from './components/CommandDock.jsx'
 import { BootIgnition, Caption, SunButton, Toasts } from './components/Overlays.jsx'
 import { useJarvis } from './hooks/useJarvis.js'
 import { useConversation } from './hooks/useConversation.js'
 import { useVozLocal } from './hooks/useVozLocal.js'
-import { FASE_DO_SERVICO, avisoDaVoz } from './lib/voice/servico.js'
+import { CardsContexto, useCardsMinimizados } from './hooks/useCards.js'
+import { FASE_DO_SERVICO, avisoDaVoz, intervaloDaSilaba, silaba } from './lib/voice/servico.js'
 import { ROUTE_TO_TIER, TIERS } from './lib/tiers.js'
 
 const REST_AFTER_MS = 30000 // depois de 30 s em espera, o sol volta a ser o Sol (G2V)
@@ -32,6 +33,7 @@ export default function App() {
   const { sendMessage, energyRef, approve, pushToast } = j
   const [mode, setMode] = useState('auto')
   const [panelsOpen, setPanelsOpen] = useState(false)
+  const cards = useCardsMinimizados()
   const [resting, setResting] = useState(true)
   const devStats = useRef(null) // só em dev: expõe window.__cosmosStill para capturas determinísticas
 
@@ -73,6 +75,19 @@ export default function App() {
 
   const externo = vozLocal.ativo ? { estado: vozLocal.voz.estado, comando: vozLocal.comando } : null
   const conv = useConversation({ send, approve, energyRef, busy: j.busy, externo })
+
+  // com o serviço falando, nenhum texto chega ao HUD: a onda do astro pulsa em ritmo de sílaba (simulação)
+  const servicoFalando = externo?.estado === 'falando'
+  useEffect(() => {
+    if (!servicoFalando) return
+    let timer = 0
+    const pulsar = () => {
+      energyRef.current = silaba()
+      timer = setTimeout(pulsar, intervaloDaSilaba())
+    }
+    pulsar()
+    return () => clearTimeout(timer)
+  }, [servicoFalando, energyRef])
   const { say, ask, stop, clearApproval, error: voiceError } = conv
   useEffect(() => { sayRef.current = say }, [say])
 
@@ -88,10 +103,13 @@ export default function App() {
 
   useEffect(() => { if (voiceError) pushToast(voiceError, 'danger') }, [voiceError, pushToast])
 
-  // fase visual: a voz manda quando está falando; senão o stream; senão a escuta
-  const phase = (externo && FASE_DO_SERVICO[externo.estado]) || (conv.speaking ? 'speaking'
-    : j.phase !== 'idle' ? j.phase
-      : conv.mode === 'active' ? 'listening' : 'idle')
+  // fase visual: a voz manda quando está falando; senão o stream; senão a escuta. A espera de aprovação aparece mesmo
+  // com o serviço de voz ativo, menos enquanto ele fala a pergunta
+  const faseServico = externo && FASE_DO_SERVICO[externo.estado]
+  const phase = j.phase === 'waiting' && faseServico !== 'speaking' ? 'waiting'
+    : faseServico || (conv.speaking ? 'speaking'
+      : j.phase !== 'idle' ? j.phase
+        : conv.mode === 'active' ? 'listening' : 'idle')
 
   // o sol mantém a classe de quem respondeu e, em repouso, volta a G2V
   useEffect(() => {
@@ -109,7 +127,7 @@ export default function App() {
       <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
-      <Caption mode={conv.mode} phase={phase} caption={conv.caption} />
+      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} />
       <BootIgnition />
       <div className={`app ${sp.holo ? 'holo' : ''}`} style={{ '--tier': TIERS[uiTier].ui }}>
         <TopBar
@@ -118,6 +136,8 @@ export default function App() {
           wake={conv.wakeEnabled} onToggleWake={conv.toggleWake} voiceSupported={conv.supported.listen}
           bargeIn={conv.bargeIn} onToggleBargeIn={conv.toggleBargeIn}
           panelsOpen={panelsOpen} onTogglePanels={() => setPanelsOpen(o => !o)}
+          cardsMinimizados={cards.todosMinimizados} onToggleCards={cards.alternarTodosCards}
+          podeLimpar={j.messages.length > 0} onLimpar={j.limparTela}
         />
         {j.online === false && (
           <div className="offline glass" role="alert">
@@ -141,15 +161,18 @@ export default function App() {
           </div>
         )}
         <div className="stage">
-          <div className={`panels ${panelsOpen ? 'open' : ''}`}>
-            <aside className="side side-left" aria-label="Sistema e custos">
-              <VitalsCard vitals={j.vitals} history={j.history} />
-              <CostCard costs={j.costs} />
-            </aside>
-            <aside className="side side-right" aria-label="Estado neural">
-              <NeuralCard neural={j.neural} />
-            </aside>
-          </div>
+          <CardsContexto.Provider value={cards}>
+            <div className={`panels ${panelsOpen ? 'open' : ''}`}>
+              <aside className="side side-left" aria-label="Sistema e custos">
+                <VitalsCard vitals={j.vitals} history={j.history} />
+                <CostCard costs={j.costs} uso={j.neural?.uso} />
+              </aside>
+              <aside className="side side-right" aria-label="Avisos e estado neural">
+                <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} />
+                <NeuralCard neural={j.neural} />
+              </aside>
+            </div>
+          </CardsContexto.Provider>
           <main className="center">
             <Transcript messages={j.messages} onDecide={decide} />
             <CommandDock
