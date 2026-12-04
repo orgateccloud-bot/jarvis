@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { decideApproval, getJson, lerMensagens, streamChat, streamEvents, streamTurnos } from '../lib/api.js'
 import { lerLimpeza, mensagensParaRepor, mensagensQueFicam, salvarLimpeza } from '../lib/telaLimpa.js'
-import { acrescentarAviso, novoAviso } from '../lib/avisos.js'
+import { acrescentarAviso, marcarFeito, novoAviso } from '../lib/avisos.js'
 import { comAprovacaoDecidida, criarTurno } from '../lib/turno.js'
 import { PERFIL_INICIAL, perfilDe } from '../lib/perfil.js'
 
@@ -230,9 +230,11 @@ export function useJarvis(callbacks = {}) {
     lerMensagens(1).then(r => salvarLimpeza({ conversa: r.conversa, ate: r.total })).catch(() => {})
   }, [])
   const limparAvisos = useCallback(() => setAvisos([]), [])
+  const marcarAviso = useCallback((id, feito) => setAvisos(a => marcarFeito(a, id, feito)), [])
 
   return {
     phase, atividade, messages, avisos, busy, neural, vitals, history, costs, online, authOk, perfil,
     toasts, dismissToast, pushToast, alertFlash, energyRef, sendMessage, approve, limparTela, limparAvisos,
+    marcarAviso,
   }
 }

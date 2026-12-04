@@ -15,6 +15,8 @@ import { useVozLocal } from './hooks/useVozLocal.js'
 import { CardsContexto, useCardsMinimizados } from './hooks/useCards.js'
 import { FASE_DO_SERVICO, avisoDaVoz, intervaloDaSilaba, silaba } from './lib/voice/servico.js'
 import { ROUTE_TO_TIER, TIERS } from './lib/tiers.js'
+import { fraseAdiado } from './lib/avisos.js'
+import { postJson } from './lib/api.js'
 
 // endereço da API, que também serve o HUD (no npm run dev a porta é a do Vite, então vale a da API principal)
 const API_ENDERECO = import.meta.env.DEV ? '127.0.0.1:8000' : window.location.host || '127.0.0.1:8000'
@@ -33,7 +35,7 @@ export default function App() {
   const vozLocal = useVozLocal({ online: j.online, authOk: j.authOk })
   useEffect(() => { vozEventoRef.current = vozLocal.aoEvento }, [vozLocal.aoEvento])
   const aviso = avisoDaVoz(vozLocal.voz, vozLocal.doHud)
-  const { sendMessage, energyRef, approve, pushToast } = j
+  const { sendMessage, energyRef, approve, pushToast, marcarAviso } = j
   const [mode, setMode] = useState('auto')
   const [panelsOpen, setPanelsOpen] = useState(false)
   const cards = useCardsMinimizados()
@@ -75,6 +77,21 @@ export default function App() {
     setResting(false)
     return sendMessage(msg, { display: text, mode: mode === 'auto' ? null : mode, ...opts })
   }, [mode, sendMessage])
+
+  // Botão de um aviso (I1): "perguntar" vira um turno comum; "adiar" reagenda o lembrete na API, sem Claude.
+  const agirAviso = useCallback(async (aviso, acao) => {
+    if (acao.tipo === 'perguntar') {
+      marcarAviso(aviso.id, 'Perguntado')
+      send(acao.texto)
+      return
+    }
+    try {
+      const r = await postJson(`/lembretes/${acao.lembrete_id}/adiar`, { minutos: acao.minutos || 10 })
+      marcarAviso(aviso.id, fraseAdiado(r.quando))
+    } catch (e) {
+      pushToast(`Não consegui adiar o lembrete: ${e.message}`, 'danger')
+    }
+  }, [send, marcarAviso, pushToast])
 
   const externo = vozLocal.ativo ? { estado: vozLocal.voz.estado, comando: vozLocal.comando } : null
   const conv = useConversation({ send, approve, energyRef, busy: j.busy, externo })
@@ -174,7 +191,7 @@ export default function App() {
                 <CostCard costs={j.costs} uso={j.neural?.uso} />
               </aside>
               <aside className="side side-right" aria-label="Avisos e estado neural">
-                <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} />
+                <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} onAcao={agirAviso} ocupado={j.busy} />
                 <NeuralCard neural={j.neural} />
               </aside>
             </div>
