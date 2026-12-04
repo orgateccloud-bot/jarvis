@@ -15,7 +15,7 @@ from tests.test_painel_fontes import fetch_de, ler
 AUTH = {"Authorization": "Bearer token-de-teste"}
 TO = "https://www.to.gov.br/sefaz/noticias"
 CLIENTE = {"documento": "11.222.333/0001-81", "razao_social": "Alfa Comércio Ltda", "regime_tributario": "simples",
-           "obrigacoes": ["DAS"], "certidoes": [{"tipo": "CND federal", "situacao": "negativa", "validade": "2026-12-01"}],
+           "obrigacoes": ["DAS"], "certidoes": [{"tipo": "CND federal", "situacao": "negativa", "validade": "2099-12-31"}],
            "contratos": [{"descricao": "Assessoria", "honorario_mensal": 900, "vencimento_dia": 10}],
            "pendencias": [{"descricao": "Enviar notas de outubro", "prazo": "2026-11-05"}]}
 
