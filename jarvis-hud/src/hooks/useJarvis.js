@@ -3,6 +3,7 @@ import { decideApproval, getJson, lerMensagens, streamChat, streamEvents, stream
 import { lerLimpeza, mensagensParaRepor, mensagensQueFicam, salvarLimpeza } from '../lib/telaLimpa.js'
 import { acrescentarAviso, novoAviso } from '../lib/avisos.js'
 import { comAprovacaoDecidida, criarTurno } from '../lib/turno.js'
+import { PERFIL_INICIAL, perfilDe } from '../lib/perfil.js'
 
 const HISTORY = 60
 let seq = 0
@@ -27,6 +28,7 @@ export function useJarvis(callbacks = {}) {
   const [history, setHistory] = useState({ cpu: [], ram: [] })
   const [costs, setCosts] = useState(null)
   const [online, setOnline] = useState(null)
+  const [perfil, setPerfil] = useState(PERFIL_INICIAL)
   const [authOk, setAuthOk] = useState(true)
   const [toasts, setToasts] = useState([])
   const [alertFlash, setAlertFlash] = useState(false)
@@ -52,10 +54,15 @@ export function useJarvis(callbacks = {}) {
   // polling de saúde, sinais vitais e custos
   useEffect(() => {
     let alive = true
+    let perfilAtual = PERFIL_INICIAL
     const tick = async () => {
       try {
-        await getJson('/health', { auth: false })
-        if (alive) setOnline(true)
+        const health = await getJson('/health', { auth: false })
+        if (!alive) return
+        setOnline(true)
+        const novo = perfilDe(health)
+        perfilAtual = novo
+        setPerfil(p => (JSON.stringify(p) === JSON.stringify(novo) ? p : novo))
       } catch {
         if (alive) setOnline(false)
         return
@@ -63,7 +70,7 @@ export function useJarvis(callbacks = {}) {
       let unauthorized = false
       const guard = e => { if (e.status === 401) unauthorized = true; return null }
       const [sys, cost] = await Promise.all([
-        getJson('/system/status').catch(guard),
+        perfilAtual.capacidades.sistema ? getJson('/system/status').catch(guard) : null,
         getJson('/costs').catch(guard),
       ])
       if (!alive) return
@@ -225,7 +232,7 @@ export function useJarvis(callbacks = {}) {
   const limparAvisos = useCallback(() => setAvisos([]), [])
 
   return {
-    phase, atividade, messages, avisos, busy, neural, vitals, history, costs, online, authOk,
+    phase, atividade, messages, avisos, busy, neural, vitals, history, costs, online, authOk, perfil,
     toasts, dismissToast, pushToast, alertFlash, energyRef, sendMessage, approve, limparTela, limparAvisos,
   }
 }

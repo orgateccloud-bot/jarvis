@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { astroDe } from '../lib/astro.js'
+import { NOME } from '../lib/marca.js'
 import { ESPERA } from '../lib/atividade.js'
 
 const ASTRO = astroDe()
 const LINES = [ASTRO.abertura, 'Desdobrando a galáxia', 'Conectando ao Claude', 'Sistemas online']
 
 /** Textos da sequência de ignição, sincronizados com o boot do cosmos (~3,2 s). */
-export function BootIgnition() {
+export function BootIgnition({ nome = NOME }) {
   const [step, setStep] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setStep(s => s + 1), 850)
@@ -15,7 +16,7 @@ export function BootIgnition() {
   if (step > LINES.length) return null
   return (
     <div className={`boot ${step === LINES.length ? 'boot-out' : ''}`} aria-hidden="true">
-      <div className="boot-brand">JARVIS</div>
+      <div className="boot-brand">{nome}</div>
       <div className="boot-line" key={step}>{LINES[Math.min(step, LINES.length - 1)]}</div>
     </div>
   )
