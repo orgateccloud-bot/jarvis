@@ -49,6 +49,8 @@ class FakeStream:
             for b in self.turn["content"]:
                 if b["type"] == "text" and b["text"]:
                     yield _delta_event("text_delta", b["text"])
+                elif b["type"] == "server_tool_use":
+                    yield SimpleNamespace(type="content_block_start", content_block=_Block(**b))
 
         return gen()
 
@@ -60,7 +62,8 @@ class FakeStream:
             stop_reason=self.turn["stop_reason"],
             model=self.kwargs["model"],
             usage=SimpleNamespace(
-                input_tokens=800, output_tokens=300, cache_read_input_tokens=6000, cache_creation_input_tokens=0
+                input_tokens=800, output_tokens=300, cache_read_input_tokens=6000, cache_creation_input_tokens=0,
+                iterations=self.turn.get("iterations"),
             ),
         )
 
