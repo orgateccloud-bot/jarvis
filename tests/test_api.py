@@ -191,3 +191,15 @@ def test_fable_usa_fallback_e_web(settings, fake_claude):
     assert fable["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in fable["betas"]
     assert any(t.get("name") == "web_search" for t in fable["tools"])
     assert fable["messages"][-2]["content"] == "revise este plano"     # prefixo /fable removido
+
+
+def test_status_do_sistema_nao_bloqueia_o_laco(settings, fake_claude, monkeypatch):
+    import psutil
+
+    intervalos = []
+    monkeypatch.setattr(psutil, "cpu_percent", lambda interval=None, **kw: intervalos.append(interval) or 0.0)
+    monkeypatch.setattr(psutil, "disk_usage", lambda _: type("D", (), {"percent": 50.0})())
+    client, _ = _client(settings, fake_claude)
+    resp = client.get("/system/status", headers=AUTH)
+    assert resp.status_code == 200 and "cpu_percent" in resp.json()
+    assert intervalos and all(i is None for i in intervalos)  # interval > 0 dormiria dentro do async def
