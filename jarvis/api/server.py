@@ -27,7 +27,7 @@ HOSTS_LOCAIS = {"127.0.0.1", "localhost", "[::1]"}
 from ..conhecimento.base import KnowledgeBase
 from ..core.approvals import Approvals
 from ..core.audit import AuditChain
-from ..core.contracts import ApprovalDecision, ChatRequest, StreamEvent
+from ..core.contracts import AdiarLembrete, ApprovalDecision, ChatRequest, StreamEvent
 from ..core.costs import CostLedger
 from ..core.llm import ClaudeBrain, RuleResponder
 from ..core.router import Tiers
@@ -49,7 +49,8 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     knowledge = KnowledgeBase(settings.knowledge_dir())
     tools = registry(knowledge=knowledge)
     return Conversation(
-        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools)),
+        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
+                           assistente=settings.assistente),
         rules=RuleResponder(settings.user_name),
         ledger=ledger,
         audit=AuditChain(settings.data_dir / "audit.jsonl"),
@@ -67,6 +68,19 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     )
 
 
+def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
+    """O que este JARVIS tem, lido das rotas montadas: o HUD liga cards e botões por aqui, sem código por branch."""
+    rotas = {getattr(r, "path", "") for r in app.routes}
+    tem = lambda prefixo: any(p == prefixo or p.startswith(prefixo + "/") for p in rotas)
+    return {
+        "voz": tem("/voz"),
+        "sistema": tem("/system/status"),
+        "painel": tem("/painel"),
+        "agentes": tem("/agentes"),
+        "plano": bool(getattr(settings, "plano_jarvis", "")),  # instância de aluno: o modelo vem do plano
+    }
+
+
 def create_app(settings: Settings | None = None, conversation: Conversation | None = None,
                monitor: Monitor | None = None, proactive: bool | None = None,
                hud_dir: Path = HUD_DIST, iniciar_voz: bool = True) -> FastAPI:
@@ -75,7 +89,8 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     conv = conversation or build_conversation(settings)
     logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
     bus = EventBus()
-    monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name)
+    monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
+                                 assistente=settings.assistente)
     proactive = settings.proactive if proactive is None else proactive
 
     # Etapa 2: escuta por voz local. Com a flag em 0, nada disto existe (nem rota, nem processo).
@@ -132,6 +147,8 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         return {
             "status": "online",
             "versao": __version__,
+            "assistente": settings.assistente,
+            "capacidades": capacidades(app, settings),
             "modelos": [settings.model_simple, settings.model_medium, settings.model_complex, settings.model_fable],
             "hora": datetime.now().isoformat(),
         }
@@ -176,6 +193,14 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         if espelho is not None:  # decidida por voz ou por clique, o card do HUD acompanha
             espelho.publish(StreamEvent(type="aprovacao", data={"id": approval_id, "aprovado": body.aprovar}))
         return {"ok": True, "aprovado": body.aprovar}
+
+    @app.post("/lembretes/{lembrete_id}/adiar", dependencies=[Depends(require_token)])
+    async def adiar_lembrete(lembrete_id: int, body: AdiarLembrete):
+        """Botão "Adiar" do aviso de lembrete: sem Claude, sem custo."""
+        novo = await asyncio.to_thread(conv.tool_ctx.reminders.adiar, lembrete_id, body.minutos)
+        if novo is None:
+            raise HTTPException(status_code=404, detail="lembrete inexistente")
+        return {"ok": True, "id": novo.id, "quando": novo.quando.isoformat(timespec="minutes")}
 
     @app.get("/costs", dependencies=[Depends(require_token)])
     async def costs():

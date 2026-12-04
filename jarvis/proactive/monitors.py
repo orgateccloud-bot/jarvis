@@ -11,7 +11,7 @@ from loguru import logger
 
 from ..core.contracts import BudgetState
 from ..core.costs import CostLedger
-from .bus import EventBus, ProactiveEvent
+from .bus import Acao, EventBus, ProactiveEvent
 from .notify import notify
 from .reminders import ReminderStore
 
@@ -20,6 +20,15 @@ DISK_LIMIT = 95.0
 CPU_LIMIT = 90.0
 CPU_SUSTAIN = timedelta(seconds=60)
 COOLDOWN = timedelta(minutes=30)
+ADIAR_MIN = 10
+
+# Botões dos alertas: cada um vira uma pergunta comum, e só gasta se for clicado.
+VER_PROCESSOS_RAM = Acao(rotulo="Ver processos", tipo="perguntar",
+                         texto="Quais processos estão usando mais memória agora?")
+VER_DISCO = Acao(rotulo="O que ocupa o C:", tipo="perguntar",
+                 texto="O que está ocupando mais espaço no disco C:?")
+VER_PROCESSOS_CPU = Acao(rotulo="Ver processos", tipo="perguntar",
+                         texto="Quais processos estão usando mais CPU agora?")
 
 
 def sample_system() -> dict:
@@ -38,8 +47,10 @@ def _gb(v: float) -> str:
 
 class Monitor:
     def __init__(self, ledger: CostLedger, reminders: ReminderStore, user_name: str = "Senhor",
-                 sampler: Callable[[], dict] = sample_system, clock: Callable[[], datetime] = datetime.now):
+                 sampler: Callable[[], dict] = sample_system, clock: Callable[[], datetime] = datetime.now,
+                 assistente: str = "Sistemas"):
         self.ledger = ledger
+        self.assistente = assistente
         self.reminders = reminders
         self.user = user_name
         self.sampler = sampler
@@ -68,6 +79,7 @@ class Monitor:
                 kind="alerta_ram", nivel=nivel, titulo="Memória alta",
                 texto=f"{self.user}, a RAM está em {s['ram']:.0f}% ({_gb(s['ram_used_gb'])} de "
                       f"{_gb(s['ram_total_gb'])} GB). Posso listar os processos mais pesados.",
+                acoes=[VER_PROCESSOS_RAM],
             ))
 
         if s["disk"] >= DISK_LIMIT and self._cooled("alerta_disco", now):
@@ -75,6 +87,7 @@ class Monitor:
                 kind="alerta_disco", nivel="critico", titulo="Disco C: quase cheio",
                 texto=f"{self.user}, o disco C: está em {s['disk']:.0f}%, com {_gb(s['disk_free_gb'])} GB livres. "
                       "Isso deixa o sistema lento e pode travar atualizações.",
+                acoes=[VER_DISCO],
             ))
 
         if s["cpu"] >= CPU_LIMIT:
@@ -83,6 +96,7 @@ class Monitor:
                 out.append(ProactiveEvent(
                     kind="alerta_cpu", nivel="aviso", titulo="Processador sobrecarregado",
                     texto=f"{self.user}, a CPU está acima de {CPU_LIMIT:.0f}% há mais de um minuto.",
+                    acoes=[VER_PROCESSOS_CPU],
                 ))
         else:
             self._cpu_since = None
@@ -99,7 +113,9 @@ class Monitor:
 
         for r in self.reminders.take_due(now):
             out.append(ProactiveEvent(kind="lembrete", nivel="aviso", titulo="Lembrete",
-                                      texto=f"{self.user}, lembrete: {r.texto}."))
+                                      texto=f"{self.user}, lembrete: {r.texto}.",
+                                      acoes=[Acao(rotulo=f"Adiar {ADIAR_MIN} min", tipo="adiar", lembrete_id=r.id,
+                                                  minutos=ADIAR_MIN)]))
         return out
 
     def greeting(self) -> ProactiveEvent:
@@ -115,7 +131,7 @@ class Monitor:
         extra = f" Atenção: {' e '.join(alertas)}." if alertas else " Todos os sistemas estáveis."
         if pend:
             extra += f" Você tem {len(pend)} lembrete(s) pendente(s)."
-        return ProactiveEvent(kind="saudacao", titulo=saud, texto=f"{saud}, {self.user}. Sistemas online.{extra}")
+        return ProactiveEvent(kind="saudacao", titulo=saud, texto=f"{saud}, {self.user}. {self.assistente} online.{extra}")
 
 
 async def run_monitor(monitor: Monitor, bus: EventBus, interval_s: float = 15.0, toast: bool = True) -> None:

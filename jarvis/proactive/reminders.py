@@ -74,6 +74,15 @@ class ReminderStore:
             cur = c.execute("DELETE FROM reminders WHERE id = ? AND disparado = 0", (reminder_id,))
             return cur.rowcount > 0
 
+    def adiar(self, reminder_id: int, minutos: int, now: datetime | None = None) -> Reminder | None:
+        """Lembrete avulso com o mesmo texto daqui a `minutos`. O original fica como está: o recorrente já foi para a
+        próxima ocorrência e não pode perder a série. None se o id não existe."""
+        with self._conn() as c:
+            row = c.execute("SELECT texto FROM reminders WHERE id = ?", (reminder_id,)).fetchone()
+        if row is None:
+            return None
+        return self.add(row[0], (now or datetime.now()) + timedelta(minutes=minutos))
+
     def take_due(self, now: datetime | None = None) -> list[Reminder]:
         """Devolve os lembretes vencidos; os únicos ficam marcados como disparados e os recorrentes vão para a
         próxima ocorrência."""

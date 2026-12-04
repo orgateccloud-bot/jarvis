@@ -129,7 +129,8 @@ function Telemetria({ t, teto }) {
 }
 
 // Saudação, alertas e lembretes: ficam aqui, fora da conversa, com o mais novo em cima.
-export function AvisosCard({ avisos, onLimpar }) {
+// Avisos com ação (I1): os botões somem depois do clique e dão lugar à frase do que foi feito.
+export function AvisosCard({ avisos, onLimpar, onAcao, ocupado = false }) {
   return (
     <Card title="Avisos" className="avisos" aside={avisos.length > 0 && (
       <>
@@ -150,6 +151,22 @@ export function AvisosCard({ avisos, onLimpar }) {
                 <time className="mono">{a.hora}</time>
               </span>
               <p>{a.texto}</p>
+              {a.feito ? (
+                <p className="aviso-feito">{a.feito}</p>
+              ) : a.acoes?.length > 0 && onAcao && (
+                <div className="aviso-acoes">
+                  {a.acoes.map(acao => {
+                    const travado = ocupado && acao.tipo === 'perguntar' // o turno anterior ainda está correndo
+                    return (
+                      <button key={acao.rotulo} type="button" className="aviso-acao" disabled={travado}
+                        title={travado ? 'Espere a resposta atual' : acao.tipo === 'perguntar' ? acao.texto : undefined}
+                        onClick={() => onAcao(a, acao)}>
+                        {acao.rotulo}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </li>
           ))}
         </ol>
