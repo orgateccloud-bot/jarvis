@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TIERS } from '../lib/tiers.js'
+import { SUGESTOES } from '../lib/marca.js'
 import { astroDe } from '../lib/astro.js'
 
 const CHAMADO = astroDe().chamado // "sol" no JARVIS principal, "planeta" nos outros
@@ -12,10 +13,9 @@ const MODES = [
   { key: 'fable', label: 'Fable', tier: 'fable', hint: 'O mais capaz (2,5x o custo do Opus)' },
 ]
 
-const SUGGESTIONS = ['Briefing do dia', 'O que está ocupando espaço no C:?', 'Quais processos estão pesando?',
-  'Me lembra de beber água em 30 minutos']
 
-export default function CommandDock({ onSend, busy, mode, onMode, convMode, onToggleConversation, voiceSupported, showSuggestions }) {
+export default function CommandDock({ onSend, busy, mode, onMode, convMode, onToggleConversation, voiceSupported, showSuggestions,
+  escolheModelo = true, nome = 'JARVIS' }) {
   const [text, setText] = useState('')
   const inputRef = useRef(null)
   const listening = convMode === 'active'
@@ -43,13 +43,14 @@ export default function CommandDock({ onSend, busy, mode, onMode, convMode, onTo
     <div className="dock-wrap">
       {showSuggestions && (
         <div className="suggestions" role="list">
-          {SUGGESTIONS.map(s => (
+          {SUGESTOES.map(s => (
             <button key={s} role="listitem" className="suggestion glass" disabled={busy} onClick={() => onSend(s)}>{s}</button>
           ))}
         </div>
       )}
       <form className={`dock glass ${busy ? 'is-busy' : ''} ${listening ? 'is-listening' : ''}`} onSubmit={submit}>
-        <div className="modes" role="radiogroup" aria-label="Modelo">
+        {/* aluno (plano do Trilhum): o modelo vem do plano e o prefixo não troca nada, então sem botões */}
+        {escolheModelo && <div className="modes" role="radiogroup" aria-label="Modelo">
           {MODES.map(m => (
             <button key={m.key} type="button" role="radio" aria-checked={mode === m.key} title={m.hint}
               aria-label={`${m.label}: ${m.hint}`}
@@ -58,14 +59,14 @@ export default function CommandDock({ onSend, busy, mode, onMode, convMode, onTo
               {m.label}
             </button>
           ))}
-        </div>
+        </div>}
         <input
           ref={inputRef}
           className="dock-input"
           value={text}
           onChange={e => setText(e.target.value)}
           placeholder={listening ? 'Conversa aberta — fale ou digite…' : `Digite ou clique no ${CHAMADO} para conversar…  (Ctrl+K)`}
-          aria-label="Comando para o JARVIS"
+          aria-label={`Comando para o ${nome}`}
           autoFocus
         />
         {voiceSupported && (
