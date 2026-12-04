@@ -50,6 +50,7 @@
 }
 .phase-thinking .status-dot, .phase-listening .status-dot { animation: pulse 1.1s var(--ease) infinite; }
 .phase-speaking .status-dot { animation: pulse 0.55s var(--ease) infinite; }
+.phase-waiting .status-dot { animation: pulse 3.7s ease-in-out infinite; } /* o mesmo ciclo do astro na espera */
 .status-phase { font-weight: 600; }
 .status-sep { width: 1px; height: 14px; background: var(--hairline-strong); }
 .status-model { color: var(--tier); font-weight: 600; transition: color var(--slow); }
@@ -70,6 +71,7 @@
 .icon-btn:hover { color: var(--text); border-color: var(--hairline-strong); }
 .icon-btn:active { transform: scale(0.94); }
 .icon-btn[aria-pressed='true'] { color: var(--warn); }
+.icon-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
 .panels-btn { display: none; }
 .clock { color: var(--text-muted); font-size: 13px; margin-left: 4px; }
 
@@ -131,6 +133,19 @@
 .card-head h2 {
   font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted);
 }
+/* tela limpa: minimizado, o card fica só com o título e o resumo do `aside` */
+.card-acoes { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-min {
+  display: grid; place-items: center; flex: none;
+  width: 22px; height: 22px; border-radius: 6px;
+  background: transparent; border: 1px solid transparent; color: var(--text-faint); cursor: pointer;
+  transition: color var(--fast), border-color var(--fast);
+}
+.card-min:hover, .card-min:focus-visible { color: var(--text); border-color: var(--hairline); }
+.card-min svg { transition: transform var(--fast); }
+.card.minimizado { padding-bottom: 14px; }
+.card.minimizado .card-head { margin-bottom: 0; }
+.card.minimizado .card-min svg { transform: rotate(-90deg); }
 .muted { color: var(--text-muted); }
 .small { font-size: 12px; }
 
@@ -238,6 +253,11 @@
 .msg-meta .mono { color: var(--text-faint); font-weight: 400; }
 .msg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--msg); box-shadow: 0 0 8px var(--msg); }
 .msg-end { height: 1px; }
+.msg-marco {
+  align-self: center; padding: 1px 12px; border-radius: 999px;
+  font-size: 11.5px; letter-spacing: 0.04em; color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--hairline);
+}
 .msg-mode {
   display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 999px;
   font-size: 11px; font-weight: 600; text-transform: capitalize; background: rgba(255, 255, 255, 0.18);
@@ -376,6 +396,7 @@
   .status { justify-self: center; padding: 6px 12px; }
   .brand-sub, .net-label, .clock { display: none; }
   .panels-btn { display: grid; }
+  .cards-btn { display: none; } /* aqui os cards já ficam na gaveta; cada um ainda minimiza pelo próprio botão */
   .stage { grid-template-columns: minmax(0, 1fr); }
   .center { grid-column: 1; }
   .panels {
@@ -386,7 +407,7 @@
     transition: transform var(--slow) var(--ease), opacity var(--slow);
   }
   .panels.open { transform: none; opacity: 1; }
-  .side { overflow: visible; animation: none; }
+  .side { flex: none; overflow: visible; animation: none; } /* sem encolher: a gaveta rola, os cards não se sobrepõem */
   .transcript { max-height: 42vh; }
   .modes .mode { padding: 5px 8px; }
 }
@@ -395,6 +416,10 @@
   .status-sep, .status-model { display: none; }
   .modes { display: none; } /* no celular o modo fica no Auto; prefixos /opus etc. continuam valendo */
   .msg-user { max-width: 88%; }
+  /* a barra não cabe inteira: o nome fica no título da aba e na abertura, e os botões encolhem */
+  .brand-name { display: none; }
+  .topbar-right { gap: 6px; }
+  .topbar-right .icon-btn { width: 30px; height: 30px; }
 }
 
 /* ---------- conversa por voz: sol clicável e legenda ---------- */
@@ -412,7 +437,8 @@
 
 .caption {
   position: fixed; z-index: 2; pointer-events: none;
-  left: 50%; top: 51vh; transform: translateX(-50%);
+  /* centrada sem transform: a animação rise termina em transform: none e desfazia o translateX(-50%) */
+  left: 0; right: 0; margin-inline: auto; width: fit-content; top: 51vh;
   max-width: min(640px, calc(100vw - 32px));
   font-size: 13px; letter-spacing: 0.04em; color: rgba(230, 236, 255, 0.72);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
@@ -483,10 +509,43 @@
 .tool.fail { color: #ffb1b1; border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .tool.run { color: var(--aurora-3); animation: pulse-soft 1.2s var(--ease) infinite; }
 
-/* ---------- avisos proativos ---------- */
-.msg-aviso { border-left-width: 3px; }
-.msg-aviso.nivel-aviso { --msg: var(--warn); }
-.msg-aviso.nivel-critico { --msg: var(--danger); background: linear-gradient(135deg, rgba(255, 77, 77, 0.1), var(--glass)); }
+/* ---------- card Avisos: saudação, alertas e lembretes fora da conversa ---------- */
+.avisos-lista {
+  list-style: none; display: flex; flex-direction: column; gap: 8px;
+  max-height: 280px; overflow-y: auto; scrollbar-width: thin;
+}
+.aviso, .avisos-conta { --aviso: var(--aurora-3); }
+.aviso {
+  padding: 8px 10px; border-radius: 4px var(--radius-sm) var(--radius-sm) var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hairline); border-left: 3px solid var(--aviso);
+  animation: aviso-chega 520ms var(--ease) both;
+}
+.nivel-aviso { --aviso: var(--warn); }
+.nivel-critico { --aviso: var(--danger); }
+.aviso.nivel-critico { background: linear-gradient(135deg, rgba(255, 77, 77, 0.1), rgba(255, 255, 255, 0.03)); }
+.aviso-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--aviso); margin-bottom: 3px; }
+.aviso-meta time { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--text-faint); }
+.aviso-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--aviso); box-shadow: 0 0 8px var(--aviso); }
+.aviso p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); }
+.avisos-conta {
+  min-width: 20px; padding: 0 6px; border-radius: 999px; text-align: center;
+  font-size: 11px; line-height: 18px; color: var(--aviso);
+  border: 1px solid color-mix(in srgb, var(--aviso) 45%, transparent);
+  animation: conta-salta 420ms var(--ease) both;
+}
+/* custo do último turno: aparece junto do selo e some sozinho */
+.custo-sobe {
+  position: absolute; top: 34px; right: 16px; pointer-events: none;
+  font-size: 11px; color: var(--aurora-3); text-shadow: 0 0 10px rgba(14, 165, 233, 0.6);
+  animation: custo-sobe 2.8s var(--ease) both;
+}
 
+@keyframes aviso-chega { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes conta-salta { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes custo-sobe {
+  0% { opacity: 0; transform: translateY(10px); }
+  15%, 65% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
 @keyframes halo { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--aurora-3) 60%, transparent), 0 0 70px 10px rgba(14, 165, 233, 0.18); } }
 @keyframes pulse-soft { 50% { opacity: 0.55; } }
