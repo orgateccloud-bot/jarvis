@@ -6,7 +6,7 @@ from jarvis.api.server import build_conversation
 from jarvis.core.costs import CostLedger
 from jarvis.core.session import SessionStore
 from jarvis.tools import manifesto, registry
-from tests.conftest import FakeAnthropic, text_turn
+from tests.conftest import FakeAnthropic, text_turn, tool_turn
 
 
 async def run(conv, msg, session="t"):
@@ -77,3 +77,26 @@ def test_migracao_do_preco_do_sonnet_roda_uma_vez(tmp_path):
         custos = dict(c.execute("SELECT model, cost_usd FROM usage").fetchall())
         versao = c.execute("PRAGMA user_version").fetchone()[0]
     assert abs(custos["claude-sonnet-5-5"] - 0.20) < 1e-9 and custos["claude-haiku-5-5"] == 0.01 and versao == 1
+
+
+async def test_teto_atingido_no_meio_do_turno_para_antes_do_proximo_passo(settings):
+    """O teto vale a cada chamada: se o 1º passo estoura, não há 2º passo (nem ferramenta nova)."""
+    cara = SimpleNamespace(type="message", model="claude-haiku-5-5", input_tokens=1000, output_tokens=40_000_000,
+                           cache_read_input_tokens=0, cache_creation_input_tokens=0)
+    fake = FakeAnthropic(script=[{**tool_turn("custos", {}), "iterations": [cara]}, text_turn("não devia chegar")])
+    conv = build_conversation(settings, claude_client=fake)
+    evs = await run(conv, "quanto gastei?")
+    assert len(fake.calls) == 1                                    # sem 2ª chamada depois do teto
+    textos = "".join(e.data for e in evs if e.type == "text")
+    assert "teto mensal" in textos and "não devia chegar" not in textos
+    hist = conv.store.history("t")
+    assert hist[-1]["role"] == "assistant"                        # histórico fecha de forma válida
+    assert [m["role"] for m in hist[-2:]] == ["user", "assistant"]  # tool_result antes do aviso
+    assert next(e.data for e in evs if e.type == "usage")["estado_orcamento"] == "teto"
+
+
+async def test_turno_normal_continua_depois_da_ferramenta(settings):
+    fake = FakeAnthropic(script=[tool_turn("custos", {}), text_turn("Gastou pouco.")])
+    conv = build_conversation(settings, claude_client=fake)
+    evs = await run(conv, "quanto gastei?")
+    assert len(fake.calls) == 2 and "Gastou pouco." in "".join(e.data for e in evs if e.type == "text")
