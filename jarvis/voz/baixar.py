@@ -3,8 +3,10 @@
     python -m jarvis.voz.baixar            baixa o que falta e grava o manifesto (SHA-256 de cada arquivo)
     python -m jarvis.voz.baixar --listar   mostra o que está baixado, sem rede
 
-Idempotente: arquivo presente com o hash do manifesto não é baixado de novo. Na execução do serviço nada é baixado:
-os modelos carregam por caminho local e `verificar()` confere os hashes antes de usar.
+Idempotente: arquivo presente com o hash esperado não é baixado de novo. Os hashes esperados e a revisão de cada
+Whisper ficam fixos no código (config.HASHES_MODELOS e REVISOES_WHISPER): um download diferente é recusado e o
+manifesto é só o registro do que foi baixado. Na execução do serviço nada é baixado: os modelos carregam por caminho
+local e `verificar()` confere os hashes fixos antes de usar.
 """
 
 from __future__ import annotations
@@ -16,7 +18,15 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from jarvis.voz.config import ARQUIVOS_WHISPER, MODELOS_ATIVACAO, MODELOS_WHISPER, Pastas, pastas
+from jarvis.voz.config import (
+    ARQUIVOS_WHISPER,
+    HASHES_MODELOS,
+    MODELOS_ATIVACAO,
+    MODELOS_WHISPER,
+    REVISOES_WHISPER,
+    Pastas,
+    pastas,
+)
 
 
 def sha256(path: Path) -> str:
@@ -33,20 +43,31 @@ def ler_manifesto(p: Pastas) -> dict:
     return json.loads(p.manifesto.read_text(encoding="utf-8"))
 
 
+class HashInesperado(RuntimeError):
+    """O arquivo baixado não tem o SHA-256 fixado no código: nunca é usado."""
+
+
 def verificar(p: Pastas, nomes: list[str], subpasta: str = "openwakeword") -> list[str]:
-    """Problemas encontrados nos modelos pedidos (faltando, fora do manifesto ou com hash diferente)."""
-    manifesto = ler_manifesto(p)
+    """Problemas encontrados nos modelos pedidos (faltando, sem hash fixado ou com hash diferente do fixado)."""
     erros = []
     for nome in nomes:
         arq = p.modelos / subpasta / nome
-        reg = manifesto.get(f"{subpasta}/{nome}")
+        esperado = HASHES_MODELOS.get(f"{subpasta}/{nome}")
         if not arq.exists():
             erros.append(f"{nome}: ausente (rode python -m jarvis.voz.baixar)")
-        elif not reg:
-            erros.append(f"{nome}: fora do manifesto")
-        elif sha256(arq) != reg["sha256"]:
-            erros.append(f"{nome}: hash diferente do manifesto")
+        elif not esperado:
+            erros.append(f"{nome}: sem hash fixado no código (jarvis/voz/config.py)")
+        elif sha256(arq) != esperado:
+            erros.append(f"{nome}: hash diferente do fixado no código")
     return erros
+
+
+def _conferir(arq: Path, chave: str) -> None:
+    """Recusa (e apaga) um arquivo recém-baixado cujo SHA-256 não é o fixado no código."""
+    esperado, obtido = HASHES_MODELOS.get(chave), sha256(arq)
+    if obtido != esperado:
+        arq.unlink(missing_ok=True)
+        raise HashInesperado(f"{chave}: SHA-256 {obtido[:12]}… diferente do fixado no código; download descartado")
 
 
 def baixar(p: Pastas, saida=print) -> dict:
@@ -57,13 +78,14 @@ def baixar(p: Pastas, saida=print) -> dict:
     with httpx.Client(follow_redirects=True, timeout=60) as cli:
         for nome, url in MODELOS_ATIVACAO.items():
             chave, arq = f"openwakeword/{nome}", p.ativacao / nome
-            if arq.exists() and manifesto.get(chave, {}).get("sha256") == sha256(arq):
+            if arq.exists() and HASHES_MODELOS.get(chave) == sha256(arq):
                 saida(f"ok      {chave}")
                 continue
             r = cli.get(url)
             r.raise_for_status()
             parcial = arq.with_suffix(arq.suffix + ".parcial")
             parcial.write_bytes(r.content)
+            _conferir(parcial, chave)  # só um arquivo com o hash fixado chega ao nome definitivo
             parcial.replace(arq)
             manifesto[chave] = {"url": url, "sha256": sha256(arq), "bytes": arq.stat().st_size,
                                 "baixado_em": datetime.now().isoformat(timespec="seconds")}
@@ -78,17 +100,18 @@ def verificar_whisper(p: Pastas, nome: str) -> list[str]:
 
 def baixar_whisper(p: Pastas, nome: str, saida=print) -> dict:
     """Baixa um Whisper convertido do Hugging Face (só os arquivos de ARQUIVOS_WHISPER) e registra no manifesto."""
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import snapshot_download
 
     repo, destino = MODELOS_WHISPER[nome], p.whisper(nome)
     manifesto = ler_manifesto(p)
     if not verificar_whisper(p, nome):
         saida(f"ok      {destino.name}")
         return manifesto
-    revisao = HfApi().model_info(repo).sha
+    revisao = REVISOES_WHISPER[nome]  # fixa: nunca o "mais recente" do Hugging Face
     snapshot_download(repo, revision=revisao, local_dir=destino, allow_patterns=ARQUIVOS_WHISPER)
     for arquivo in ARQUIVOS_WHISPER:
         arq = destino / arquivo
+        _conferir(arq, f"{destino.name}/{arquivo}")
         manifesto[f"{destino.name}/{arquivo}"] = {
             "url": f"https://huggingface.co/{repo}/resolve/{revisao}/{arquivo}", "sha256": sha256(arq),
             "bytes": arq.stat().st_size, "baixado_em": datetime.now().isoformat(timespec="seconds")}

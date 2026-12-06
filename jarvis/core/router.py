@@ -154,9 +154,14 @@ def decide(text: str, budget: BudgetState, tiers: Tiers = DEFAULT_TIERS) -> Deci
     reason = "forçado pelo usuário" if forced else f"complexidade {score}"
     area = area_for(t)
 
+    rebaixado = False
     if budget is BudgetState.ECONOMY:
-        route = route if forced else _DOWN[route]
-    if area and not forced and route is Route.SIMPLE:
+        # perto do teto até o prefixo forçado desce uma camada (/fable → Opus, /opus → Sonnet)
+        rebaixado = forced is not None and _DOWN[route] is not route
+        route = _DOWN[route]
+        if rebaixado:
+            reason += "; desceu uma camada"
+    if area and (not forced or rebaixado) and route is Route.SIMPLE:
         route = Route.MEDIUM  # resposta jurídica/fiscal errada custa caro: no mínimo a camada intermediária
         reason += f"; área {area}: no mínimo intermediário"
     if budget is BudgetState.ECONOMY:
