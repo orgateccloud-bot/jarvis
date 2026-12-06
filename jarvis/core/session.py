@@ -136,6 +136,19 @@ class SessionStore:
         self._arquivar(session_id, last)
         return True
 
+    def rollover_if_prefixo_mudou(self, session_id: str, assinatura: str) -> bool:
+        """Arquiva a conversa se o prompt de sistema ou as ferramentas mudaram desde a última gravação (ex.: depois
+        de atualizar o JARVIS). Os blocos de pensamento valem só contra o prefixo que os gerou; no Fable 5.2 a API
+        recusa com 400 o histórico retomado com outro prefixo. True se começou uma conversa nova."""
+        marca = self.root / f"{session_id}.prefixo"
+        anterior = marca.read_text(encoding="utf-8").strip() if marca.exists() else None
+        mudou = bool(self.history(session_id)) and anterior != assinatura
+        if mudou:
+            self._arquivar(session_id, self.clock())
+        if anterior != assinatura:
+            marca.write_text(assinatura, encoding="utf-8")
+        return mudou
+
     def nova(self, session_id: str) -> bool:
         """Arquiva já a conversa ("Ok Jarvis" isolado, Etapa 2). True se havia histórico para arquivar."""
         if not self.history(session_id):
@@ -184,6 +197,15 @@ class Conversation:
         self.approvals = approvals or Approvals()
         self._locks: dict[str, asyncio.Lock] = {}
         self._avisos: dict[str, list[str]] = {}   # avisos do sistema ao modelo (ex.: arquivo salvo), por sessão
+        self.assinatura = self._assinatura_do_prefixo()
+
+    def _assinatura_do_prefixo(self) -> str:
+        """Hash do prompt de sistema e das definições de ferramentas: muda quando o JARVIS é atualizado."""
+        from ..tools import WEB_TOOLS
+        defs = [self.tools[n].definition() for n in sorted(self.tools)] + WEB_TOOLS
+        bruto = json.dumps({"system": getattr(self.claude, "system", ""), "tools": defs}, sort_keys=True,
+                           ensure_ascii=False, default=str)
+        return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
 
     def _agentes(self) -> frozenset[str]:
         """Agentes ativos (Etapa 3): só eles recebem delegação do roteador."""
@@ -203,7 +225,8 @@ class Conversation:
                 yield ev
 
     async def _turn(self, session_id: str, message: str) -> AsyncIterator[StreamEvent]:
-        nova = self.store.rollover_if_idle(session_id)
+        nova = (self.store.rollover_if_idle(session_id)
+                or self.store.rollover_if_prefixo_mudou(session_id, self.assinatura))
         budget = self.ledger.state()
         decision = decide(message, budget, self.tiers, agentes=self._agentes())
         quick = self.rules.answer(message) if decision.route is Route.LOCAL else None
