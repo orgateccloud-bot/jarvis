@@ -81,7 +81,7 @@ def test_tarefa_complexa_vai_para_opus_com_esforco_xhigh():
 def test_topo_da_complexidade_vai_para_o_fable():
     pedido = "analise os prós e contras de migrar meu banco para Postgres e planeje a estratégia"
     d = decide(pedido, BudgetState.NORMAL)
-    assert d.route is Route.FABLE and d.model == "claude-fable-5-1" and d.effort == "high"
+    assert d.route is Route.FABLE and d.model == "claude-fable-5-2" and d.effort == "high"
     texto = "revise:\n```python\nx = 1\n```\n" + "a" * 500
     assert decide(texto, BudgetState.NORMAL).route is Route.FABLE
     # limiar configurável (JARVIS_FABLE_PONTOS): mais alto, o mesmo pedido fica no Opus
@@ -90,7 +90,7 @@ def test_topo_da_complexidade_vai_para_o_fable():
 
 def test_prefixo_fable_forca_a_camada_e_e_removido():
     d = decide("/fable oi", BudgetState.NORMAL)
-    assert d.route is Route.FABLE and d.model == "claude-fable-5-1"
+    assert d.route is Route.FABLE and d.model == "claude-fable-5-2"
     assert decide("/fable revise isto", BudgetState.ECONOMY).route is Route.COMPLEX  # economia: vai ao Opus
     assert strip_force("/fable  qual o melhor caminho?") == "qual o melhor caminho?"
 
@@ -201,6 +201,8 @@ def test_preco_do_fable():
     # oficial: US$ 10 entrada, 50 saída, 0,25 leitura de cache, 12,50 escrita (5 min)
     # 800×10 + 300×50 + 6000×0,25 + 1000×12,50 = 37.000 / 1e6
     assert abs(price_usage("claude-fable-5-1", 800, 300, 6000, 1000) - 0.037) < 1e-6
+    # Fable 5.2 (atual): US$ 8, 40, 0,20 e 10 → 800×8 + 300×40 + 6000×0,20 + 1000×10 = 29.600 / 1e6
+    assert abs(price_usage("claude-fable-5-2", 800, 300, 6000, 1000) - 0.0296) < 1e-6
 
 
 def test_telemetria_por_modelo_projecao_e_fatia_do_fable(tmp_path):

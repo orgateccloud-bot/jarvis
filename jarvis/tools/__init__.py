@@ -88,7 +88,7 @@ WEB_TOOLS = [
     {"type": "web_search_20260209", "name": "web_search", "max_uses": 3},
     {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 3},
 ]
-WEB_CAPABLE = {"claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-opus-4-8"}
+WEB_CAPABLE = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-opus-4-8"}
 
 
 def definitions_for(model: str, tools: dict[str, Tool]) -> list[dict]:
