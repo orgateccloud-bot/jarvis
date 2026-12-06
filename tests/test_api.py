@@ -195,8 +195,8 @@ def test_fable_usa_fallback_e_web(settings, fake_claude):
     client, _ = _client(settings, fake_claude)
     client.post("/chat/stream", headers=AUTH, json={"message": "/fable revise este plano"})
     fable = fake_claude.calls[0]
-    assert fable["model"] == "claude-fable-5-1" and fable["output_config"] == {"effort": "high"}
-    assert fable["thinking"]["type"] == "adaptive"                     # Fable 5.1 recusa disabled/budget_tokens
+    assert fable["model"] == "claude-fable-5-2" and fable["output_config"] == {"effort": "high"}
+    assert fable["thinking"]["type"] == "adaptive"                     # Fable 5.x recusa disabled/budget_tokens
     assert fable["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in fable["betas"]
     assert any(t.get("name") == "web_search" for t in fable["tools"])
     assert fable["messages"][-2]["content"] == "revise este plano"     # prefixo /fable removido

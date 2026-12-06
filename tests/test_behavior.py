@@ -64,6 +64,61 @@ async def test_conversa_parada_e_arquivada_e_a_nova_comeca_vazia(settings):
     assert len(arquivados) == 1 and arquivados[0].stat().st_size > 100
 
 
+async def test_prompt_ou_ferramentas_mudaram_comeca_conversa_nova(settings):
+    # Fable 5.2: pensamento retomado com outro prefixo (sistema/ferramentas) dá 400; a conversa velha vai ao arquivo
+    fake = FakeAnthropic()
+    conv = build_conversation(settings, claude_client=fake)
+    evs = await run(conv, "me conta uma curiosidade")
+    assert evs[0].data["nova_conversa"] is False
+    await run(conv, "e outra?")
+    assert len(fake.calls[1]["messages"]) > 2                  # mesmo prefixo: histórico continua
+    conv.assinatura = "outra-versao-do-jarvis"
+    evs = await run(conv, "e mais uma?")
+    assert evs[0].data["nova_conversa"] is True
+    assert len(fake.calls[2]["messages"]) == 2
+    assert list((settings.data_dir / "sessions" / "arquivo").glob("t-*.json"))
+    await run(conv, "e a última?")
+    assert len(fake.calls[3]["messages"]) > 2                  # assinatura nova gravada: não arquiva de novo
+
+
+def test_assinatura_do_prefixo_muda_com_o_sistema_e_com_as_ferramentas(settings, fake_claude):
+    a = build_conversation(settings, claude_client=fake_claude)
+    b = build_conversation(settings, claude_client=fake_claude)
+    assert a.assinatura == b.assinatura                        # determinística entre processos
+    b.claude.system += " (mudou)"
+    assert b._assinatura_do_prefixo() != a.assinatura
+    b.claude.system = a.claude.system
+    b.tools = dict(list(a.tools.items())[1:])
+    assert b._assinatura_do_prefixo() != a.assinatura
+
+
+def test_sessao_antiga_sem_marca_de_prefixo_e_arquivada_uma_vez(tmp_path):
+    store = SessionStore(tmp_path)
+    store.history("hud").append({"role": "user", "content": "oi"})
+    store.save("hud")
+    assert store.rollover_if_prefixo_mudou("hud", "abc") is True
+    assert store.history("hud") == []
+    store.history("hud").append({"role": "user", "content": "oi de novo"})
+    assert store.rollover_if_prefixo_mudou("hud", "abc") is False
+    assert SessionStore(tmp_path).rollover_if_prefixo_mudou("vazia", "abc") is False
+
+
+async def test_mensagens_de_sistema_so_onde_a_api_aceita(settings):
+    # regra da API: role "system" no meio da conversa vem logo depois de um user e é a última ou seguida de assistant
+    fake = FakeAnthropic(script=[tool_turn("custos", {}), text_turn("Gastou pouco."), text_turn("Ok.")])
+    conv = build_conversation(settings, claude_client=fake)
+    await run(conv, "quanto gastei?")
+    await run(conv, "e agora?")
+    assert len(fake.calls) == 3
+    for call in fake.calls:
+        msgs = call["messages"]
+        posicoes = [i for i, m in enumerate(msgs) if m["role"] == "system"]
+        assert posicoes                                         # a nota de contexto vai em todo pedido
+        for i in posicoes:
+            assert i > 0 and msgs[i - 1]["role"] == "user"
+            assert i == len(msgs) - 1 or msgs[i + 1]["role"] == "assistant"
+
+
 def test_migracao_do_preco_do_sonnet_roda_uma_vez(tmp_path):
     db = tmp_path / "j.db"
     with sqlite3.connect(db) as c:
