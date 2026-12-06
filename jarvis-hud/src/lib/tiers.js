@@ -19,7 +19,7 @@ export const TIERS = {
     galaxy: '#FB7A3C', ui: '#FF8A3D', giant: 1,
   },
   fable: {
-    label: 'Fable', model: 'claude-fable-5-1', classe: 'Classe O · supergigante azul', temp: 30000,
+    label: 'Fable', model: 'claude-fable-5-2', classe: 'Classe O · supergigante azul', temp: 30000,
     galaxy: '#818CF8', ui: '#A5B4FC', giant: 1,
   },
   alerta: {
