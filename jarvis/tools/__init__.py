@@ -25,6 +25,7 @@ class ToolContext:
     memory: Any = None                                                       # JarvisMemory
     knowledge: Any = None                                                    # KnowledgeBase
     home: Path = field(default_factory=Path.home)  # ponto de partida dos caminhos relativos (não é raiz)
+    bloqueadas: list[Path] = field(default_factory=list)  # pastas nunca acessíveis (ex.: dados/ com token e salt)
 
 
 @dataclass(frozen=True)
