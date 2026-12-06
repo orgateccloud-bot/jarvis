@@ -64,6 +64,7 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
             roots=settings.tool_roots(), ledger=ledger, reminders=reminders, salt=salt,
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
             memory=memory, knowledge=knowledge, redes=Fila(settings.db_path, settings.data_dir / "redes", audit),
+            bloqueadas=[settings.data_dir],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
     )
@@ -107,7 +108,9 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
-    app = FastAPI(title="JARVIS", version=__version__, lifespan=lifespan)
+    # sem /docs, /redoc e /openapi.json: o mapa da API não fica aberto sem token (rotas listadas no README)
+    app = FastAPI(title="JARVIS", version=__version__, lifespan=lifespan,
+                  docs_url=None, redoc_url=None, openapi_url=None)
     app.state.bus = bus
     app.state.monitor = monitor
     app.add_middleware(

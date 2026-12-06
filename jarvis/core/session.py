@@ -322,9 +322,22 @@ class Conversation:
         model, effort = decision.model or self.tiers.simple, decision.effort or "low"
         json_retries = 0
         step = 0
+        chamou = False  # já houve chamada cobrada neste turno
         while step < MAX_STEPS:
             step += 1
             last_step = step == MAX_STEPS
+            if chamou and self.ledger.state() is BudgetState.CAP_REACHED:
+                # o teto vale a cada chamada, não só no início do turno: nada de passos novos depois dele
+                msg = (f"Parei aqui, {self.rules.user_name}: o teto mensal de US$ {self.ledger.budget:.2f} "
+                       "foi atingido no meio desta resposta.")
+                texts.append(msg)
+                yield StreamEvent(type="text", data=msg)
+                bloco = {"type": "text", "text": msg}
+                if history and history[-1]["role"] == "assistant" and isinstance(history[-1]["content"], list):
+                    history[-1]["content"].append(bloco)  # pause_turn: não pode haver dois assistant seguidos
+                else:
+                    history.append({"role": "assistant", "content": [bloco]})
+                return
             outcome: TurnOutcome | None = None
             defs = definitions_for(model, self.tools) if self.tools else None
             try:
@@ -348,6 +361,7 @@ class Conversation:
 
             self._accumulate(total, outcome)
             self._record(session_id, route, outcome)
+            chamou = True
 
             # Haiku não tem fallback no servidor: uma recusa sobe para a camada seguinte (sem anexar a recusa)
             if outcome.stop_reason == "refusal" and model in NO_SERVER_FALLBACK:
