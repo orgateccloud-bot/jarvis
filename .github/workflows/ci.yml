@@ -26,7 +26,24 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check jarvis tests
       - run: bandit -q -r jarvis -ll
-      - run: python -m pytest -q
+      # cobertura por arquivo no log do CI (sem os testes de voz, que rodam no job abaixo)
+      - run: python -m pytest -q --cov=jarvis --cov-report=term-missing:skip-covered
+        env:
+          JARVIS_PROATIVO: "0"
+
+  voz:
+    name: Voz (extra [voz], sem modelos)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[dev,voz]"
+      # os testes que pedem os modelos (~610 MB), microfone ou a voz do WinRT se pulam sozinhos; -rs lista o motivo
+      - run: python -m pytest -q -rs --cov=jarvis.voz --cov-report=term-missing:skip-covered tests/test_voz_*.py
         env:
           JARVIS_PROATIVO: "0"
 
