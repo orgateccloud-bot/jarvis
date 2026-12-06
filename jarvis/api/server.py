@@ -77,6 +77,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     conv = conversation or build_conversation(settings)
     logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
     bus = EventBus()
+    psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
     monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name)
     proactive = settings.proactive if proactive is None else proactive
 
@@ -193,7 +194,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         mem = psutil.virtual_memory()
         boot = datetime.fromtimestamp(psutil.boot_time())
         return {
-            "cpu_percent": psutil.cpu_percent(interval=0.1),
+            "cpu_percent": psutil.cpu_percent(interval=None),  # nunca bloqueia o laço da API
             "ram_percent": mem.percent,
             "disk_percent": psutil.disk_usage("C:\\").percent,
             "process_count": len(psutil.pids()),

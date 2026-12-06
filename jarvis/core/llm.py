@@ -231,7 +231,7 @@ class RuleResponder:
             mem = psutil.virtual_memory()
             disk = psutil.disk_usage("C:\\")
             return (
-                f"CPU em {psutil.cpu_percent(interval=0.3):.0f}%, RAM em {mem.percent:.0f}% "
+                f"CPU em {psutil.cpu_percent(interval=None):.0f}%, RAM em {mem.percent:.0f}% "
                 f"({mem.used / 2**30:.1f} de {mem.total / 2**30:.1f} GB) e disco C: em {disk.percent:.0f}%, "
                 f"{self.user_name}."
             )
