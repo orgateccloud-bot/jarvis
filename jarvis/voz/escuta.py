@@ -11,6 +11,7 @@ Fase 2b: devolve o Evento e o chamador só registra no log. Na 2c o Evento vira 
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -30,6 +31,17 @@ MIN_FALA_S = 0.3      # mais curto que isso é estalo, tosse ou batida: nem vai 
 # pessoa voltar a falar, o resultado é descartado. Na voz do usuário (31/10) o Whisper levava ~0,55 s e a espera
 # 0,72 s, em sequência (~1,27 s); adiantado, o Whisper fica escondido dentro da espera.
 ESPECULAR_QUADROS = 3  # 240 ms
+FUNDO_QUADROS = 125    # 10 s de quadros sem voz para estimar o ruído de fundo
+
+
+def rms(quadro: np.ndarray) -> float:
+    q = quadro.astype(np.float32)
+    return float(np.sqrt(np.mean(q * q))) if len(q) else 0.0
+
+
+def nivel_db(valor: float) -> float:
+    """RMS de amostras int16 em dBFS (0 = escala cheia)."""
+    return 20 * math.log10(max(valor, 1.0) / 32768)
 
 
 @dataclass(frozen=True)
@@ -41,6 +53,8 @@ class Evento:
     latencia_s: float     # do último quadro com voz até a transcrição pronta (espera + o que faltou do Whisper)
     atalho: bool          # o modelo pronto "hey jarvis" também disparou nesta fala
     adiantada: bool = False  # a transcrição começou durante o silêncio e foi aproveitada
+    volume_db: float = math.nan  # volume da fala em dBFS: só o número, para calibrar um filtro de proximidade
+    fundo_db: float = math.nan   # ruído de fundo nos ~10 s antes da fala, em dBFS
 
 
 @dataclass
@@ -60,6 +74,7 @@ class Escuta:
         self.transcritor = transcritor
         self.fim = FimDeFala(ativacao.vad, silencio_ms=silencio_ms)
         self._preroll: deque[tuple[np.ndarray, float]] = deque(maxlen=PREROLL)
+        self._fundo: deque[float] = deque(maxlen=FUNDO_QUADROS)  # RMS dos últimos quadros sem voz
         self.gravando = False
         self._atalho = False
         self.contagem = Contagem()
@@ -76,6 +91,8 @@ class Escuta:
                 quadros, probs = zip(*self._preroll, strict=True)
                 self.fim.iniciar(list(quadros), list(probs))
                 self.gravando, self._atalho = True, self.ativacao.confirma(s)
+            else:
+                self._fundo.append(rms(quadro))
             return None
         self._atalho = self._atalho or self.ativacao.confirma(s)
         if self.fim.adicionar(quadro, p):
@@ -122,7 +139,15 @@ class Escuta:
         c.transcritas += 1
         c.adiantadas += bool(adiantada)
         c.comandos[cmd.tipo] = c.comandos.get(cmd.tipo, 0) + 1
-        return Evento(cmd, tr, duracao, espera, espera + faltou, atalho, adiantada=bool(adiantada))
+        volume, fundo = self._niveis()
+        return Evento(cmd, tr, duracao, espera, espera + faltou, atalho, adiantada=bool(adiantada),
+                      volume_db=volume, fundo_db=fundo)
+
+    def _niveis(self) -> tuple[float, float]:
+        """Volume da fala (quadro forte: percentil 90, para as pausas não puxarem para baixo) e ruído de fundo."""
+        voz = self.fim.quadros[self.fim.primeira_voz:self.fim.ultima_voz + 1]
+        volume = nivel_db(float(np.percentile([rms(q) for q in voz], 90)))
+        return volume, nivel_db(float(np.median(self._fundo))) if self._fundo else math.nan
 
     def processar_clip(self, audio: np.ndarray) -> list[Evento]:
         """Simula a escuta contínua num áudio inteiro (testes e medição). Inclui os eventos "nada"."""

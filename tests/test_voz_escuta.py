@@ -87,6 +87,16 @@ def _aparado(nome: str):
     return x[som[0]:som[-1] + 1]
 
 
+def test_evento_traz_volume_da_fala_e_ruido_de_fundo(escuta):
+    escuta._fundo.clear()
+    fala = _aparado("jarvis_que_horas_daniel").astype(np.float64)
+    clip = np.random.default_rng(3).normal(0, 100, TAXA * 6)     # ruído de cerca de −50 dBFS
+    clip[TAXA * 2:TAXA * 2 + len(fala)] += fala
+    ev = escuta.processar_clip(clip.clip(-32768, 32767).astype(np.int16))[0]
+    assert -53 < ev.fundo_db < -47
+    assert ev.volume_db > ev.fundo_db + 15
+
+
 def test_pedido_emendado_na_conversa_ao_redor_e_ouvido(escuta):
     """31/10: com gente conversando perto, o "Jarvis, que horas são?" emendou na fala dos outros sem a pausa de
     560 ms, o trecho passou de 8 s e era descartado sem transcrever. Agora vai ao Whisper, e só a frase do pedido

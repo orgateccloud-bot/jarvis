@@ -47,6 +47,8 @@ Memória entre conversas (/memories):
 O que você NÃO consegue fazer:
 - Criar, editar ou apagar arquivos no PC do usuário (inclusive o código do próprio JARVIS; a exceção são suas
   notas em /memories) e rodar comandos fora da lista de comando_seguro. Para mudanças no JARVIS, descreva o que mudar; quem aplica é o usuário.
+- Publicar nas redes sociais da ORGATEC: você só confere e salva rascunhos. Quem aprova é um profissional registrado,
+  fora desta conversa; nunca diga que um post foi aprovado ou publicado.
 - Acessar o sandbox de código da nuvem diretamente, nem o usuário: ele é temporário. Para entregar um arquivo
   gerado lá (CSV, planilha, PDF, gráfico), grave-o no topo de $OUTPUT_DIR no mesmo comando bash, por exemplo
   cp /tmp/relatorio.csv "$OUTPUT_DIR/" && ls "$OUTPUT_DIR". O sistema baixa sozinho para a pasta Gerados do
@@ -230,7 +232,7 @@ class RuleResponder:
             mem = psutil.virtual_memory()
             disk = psutil.disk_usage("C:\\")
             return (
-                f"CPU em {psutil.cpu_percent(interval=0.3):.0f}%, RAM em {mem.percent:.0f}% "
+                f"CPU em {psutil.cpu_percent(interval=None):.0f}%, RAM em {mem.percent:.0f}% "
                 f"({mem.used / 2**30:.1f} de {mem.total / 2**30:.1f} GB) e disco C: em {disk.percent:.0f}%, "
                 f"{self.user_name}."
             )

@@ -35,6 +35,7 @@ from ..core.session import Conversation, SessionStore
 from ..proactive.bus import EventBus, ProactiveEvent, event_source
 from ..proactive.monitors import Monitor, run_monitor
 from ..proactive.reminders import ReminderStore
+from ..redes.fila import Fila
 from ..tools import ToolContext, manifesto, registry
 from ..tools.journal import MoveJournal
 from ..tools.memory import JarvisMemory
@@ -48,12 +49,13 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     memory.semear(settings.user_name)
     knowledge = KnowledgeBase(settings.knowledge_dir())
     tools = registry(knowledge=knowledge)
+    audit = AuditChain(settings.data_dir / "audit.jsonl")
     return Conversation(
         claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
                            assistente=settings.assistente),
         rules=RuleResponder(settings.user_name),
         ledger=ledger,
-        audit=AuditChain(settings.data_dir / "audit.jsonl"),
+        audit=audit,
         store=SessionStore(settings.data_dir / "sessions", idle=timedelta(minutes=settings.session_idle_min)),
         salt=salt,
         tiers=Tiers(settings.model_simple, settings.model_medium, settings.model_complex, settings.model_fable,
@@ -62,7 +64,7 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         tool_ctx=ToolContext(
             roots=settings.tool_roots(), ledger=ledger, reminders=reminders, salt=salt,
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
-            memory=memory, knowledge=knowledge,
+            memory=memory, knowledge=knowledge, redes=Fila(settings.db_path, settings.data_dir / "redes", audit),
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
     )
@@ -89,6 +91,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     conv = conversation or build_conversation(settings)
     logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
     bus = EventBus()
+    psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
     monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
                                  assistente=settings.assistente)
     proactive = settings.proactive if proactive is None else proactive
@@ -141,6 +144,11 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         app.include_router(rotas(voz_estado, conv, require_token, publicar_voz, espelho=espelho))
         app.state.voz = voz_estado
         app.state.espelho = espelho
+
+    if (fila := getattr(conv.tool_ctx, "redes", None)) is not None:
+        from .redes import rotas as rotas_redes
+
+        app.include_router(rotas_redes(fila, require_token))
 
     @app.get("/health")
     async def health():
@@ -203,7 +211,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         mem = psutil.virtual_memory()
         boot = datetime.fromtimestamp(psutil.boot_time())
         return {
-            "cpu_percent": psutil.cpu_percent(interval=0.1),
+            "cpu_percent": psutil.cpu_percent(interval=None),  # nunca bloqueia o laço da API
             "ram_percent": mem.percent,
             "disk_percent": psutil.disk_usage("C:\\").percent,
             "process_count": len(psutil.pids()),
