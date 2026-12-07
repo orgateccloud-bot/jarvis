@@ -209,3 +209,15 @@ def test_nome_do_assistente_vai_ao_prompt(settings, fake_claude, monkeypatch):
     s = settings.model_copy(update={"assistente": Settings().assistente})
     conv = build_conversation(s, claude_client=fake_claude)
     assert conv.claude.system.startswith("Você é o JARVIS Teste,")
+
+
+def test_status_do_sistema_nao_bloqueia_o_laco(settings, fake_claude, monkeypatch):
+    import psutil
+
+    intervalos = []
+    monkeypatch.setattr(psutil, "cpu_percent", lambda interval=None, **kw: intervalos.append(interval) or 0.0)
+    monkeypatch.setattr(psutil, "disk_usage", lambda _: type("D", (), {"percent": 50.0})())
+    client, _ = _client(settings, fake_claude)
+    resp = client.get("/system/status", headers=AUTH)
+    assert resp.status_code == 200 and "cpu_percent" in resp.json()
+    assert intervalos and all(i is None for i in intervalos)  # interval > 0 dormiria dentro do async def

@@ -24,6 +24,7 @@ class ToolContext:
     journal: Any = None                                                      # MoveJournal
     memory: Any = None                                                       # JarvisMemory
     knowledge: Any = None                                                    # KnowledgeBase
+    redes: Any = None                                                        # Fila (redes sociais)
     home: Path = field(default_factory=Path.home)  # ponto de partida dos caminhos relativos (não é raiz)
 
 
@@ -70,6 +71,7 @@ def registry(apps_json: Path | None = None, knowledge: Any = None) -> dict[str, 
     from .files import FILE_TOOLS
     from .knowledge import KNOWLEDGE_TOOLS, knowledge_tools
     from .memory import MEMORY_TOOLS
+    from .redes import REDES_TOOLS
     from .settings import SETTINGS_TOOLS
     from .system import SYSTEM_TOOLS
     from .tasks import TASK_TOOLS
@@ -78,7 +80,7 @@ def registry(apps_json: Path | None = None, knowledge: Any = None) -> dict[str, 
     conhecimento = KNOWLEDGE_TOOLS if knowledge is None else knowledge_tools(knowledge.areas_em_uso()
                                                                              or knowledge.areas())
     tools = [*SYSTEM_TOOLS, *FILE_TOOLS, *TASK_TOOLS, *DISK_TOOLS, *SETTINGS_TOOLS, *MEMORY_TOOLS, *conhecimento,
-             *apps]
+             *apps, *REDES_TOOLS]
     return {t.name: t for t in tools}
 
 
