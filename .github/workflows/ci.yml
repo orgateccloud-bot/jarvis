@@ -44,6 +44,7 @@ jobs:
       - run: python -m pip install -e ".[dev,voz]"
       # os testes que pedem os modelos (~610 MB), microfone ou a voz do WinRT se pulam sozinhos; -rs lista o motivo
       - run: python -m pytest -q -rs --cov=jarvis.voz --cov-report=term-missing:skip-covered tests/test_voz_*.py
+        shell: bash  # o pwsh padrão do Windows não expande o curinga
         env:
           JARVIS_PROATIVO: "0"
 
