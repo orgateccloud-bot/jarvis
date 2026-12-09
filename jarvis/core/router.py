@@ -4,7 +4,7 @@ Pontuação de complexidade:
   0     → simples       → Haiku 5.5,  effort low
   1-2   → intermediário → Sonnet 5.5, effort high
   3     → complexo      → Opus 5.5,   effort xhigh
-  >= 4  → topo          → Fable 5.1,  effort high  (calibrado em ~3,5% das perguntas reais; JARVIS_FABLE_PONTOS)
+  >= 4  → topo          → Fable 5.2,  effort high  (calibrado em ~3,5% das perguntas reais; JARVIS_FABLE_PONTOS)
 Prefixos /haiku, /sonnet, /opus, /fable (ou "pense bem", que vai ao Opus) forçam a camada.
 No modo economia (>= 80% do teto) tudo desce uma camada com effort low; no teto, o Claude pausa.
 """
@@ -23,7 +23,7 @@ class Tiers:
     simple: str = "claude-haiku-5-5"
     medium: str = "claude-sonnet-5-5"
     complex: str = "claude-opus-5-5"
-    fable: str = "claude-fable-5-1"
+    fable: str = "claude-fable-5-2"
     fable_pontos: int = 4  # pontuação mínima para o Fable (o Opus fica com a faixa de 3 até aqui)
 
     def model(self, route: Route) -> str:
@@ -145,9 +145,14 @@ def decide(text: str, budget: BudgetState, tiers: Tiers = DEFAULT_TIERS) -> Deci
     reason = "forçado pelo usuário" if forced else f"complexidade {score}"
     area = area_for(t)
 
+    rebaixado = False
     if budget is BudgetState.ECONOMY:
-        route = route if forced else _DOWN[route]
-    if area and not forced and route is Route.SIMPLE:
+        # perto do teto até o prefixo forçado desce uma camada (/fable → Opus, /opus → Sonnet)
+        rebaixado = forced is not None and _DOWN[route] is not route
+        route = _DOWN[route]
+        if rebaixado:
+            reason += "; desceu uma camada"
+    if area and (not forced or rebaixado) and route is Route.SIMPLE:
         route = Route.MEDIUM  # resposta jurídica/fiscal errada custa caro: no mínimo a camada intermediária
         reason += f"; área {area}: no mínimo intermediário"
     if budget is BudgetState.ECONOMY:
