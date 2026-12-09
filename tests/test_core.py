@@ -91,7 +91,7 @@ def test_topo_da_complexidade_vai_para_o_fable():
 def test_prefixo_fable_forca_a_camada_e_e_removido():
     d = decide("/fable oi", BudgetState.NORMAL)
     assert d.route is Route.FABLE and d.model == "claude-fable-5-1"
-    assert decide("/fable revise isto", BudgetState.ECONOMY).route is Route.FABLE   # forçado não desce
+    assert decide("/fable revise isto", BudgetState.ECONOMY).route is Route.COMPLEX  # economia: vai ao Opus
     assert strip_force("/fable  qual o melhor caminho?") == "qual o melhor caminho?"
 
 
@@ -112,7 +112,12 @@ def test_economia_desce_uma_camada_e_teto_forca_local():
     assert d.route is Route.COMPLEX and d.effort == "low"
     d = decide("explique de forma detalhada o DNS", BudgetState.ECONOMY)   # iria ao Opus: desce para o Sonnet
     assert d.route is Route.MEDIUM and d.effort == "low"
-    assert decide("/opus analise", BudgetState.ECONOMY).route is Route.COMPLEX  # forçado não desce
+    assert decide("/opus analise", BudgetState.ECONOMY).route is Route.MEDIUM   # forçado também desce
+    d = decide("/fable analise", BudgetState.ECONOMY)
+    assert d.route is Route.COMPLEX and d.effort == "low" and "desceu uma camada" in d.reason
+    assert decide("/haiku oi", BudgetState.ECONOMY).route is Route.SIMPLE      # não há camada abaixo
+    assert decide("/sonnet qual a alíquota do ICMS?", BudgetState.ECONOMY).route is Route.MEDIUM  # área fiscal
+    assert decide("/fable analise", BudgetState.NORMAL).route is Route.FABLE   # fora da economia, vale o pedido
     assert decide("analise isso", BudgetState.CAP_REACHED).route is Route.LOCAL
 
 
