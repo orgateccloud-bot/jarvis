@@ -176,7 +176,7 @@ SIMPLES, COMPLEXA = "me lembra de beber água", "faça um planejamento detalhado
 
 
 @pytest.mark.parametrize(("plano", "modelo"), [("haiku", "claude-haiku-5-5"), ("sonnet", "claude-sonnet-5-5"),
-                                               ("opus", "claude-opus-5-5"), ("fable", "claude-fable-5-1")])
+                                               ("opus", "claude-opus-5-5"), ("fable", "claude-fable-5-2")])
 def test_plano_fixo_usa_o_modelo_do_plano(plano, modelo):
     for texto in (SIMPLES, COMPLEXA, "/fable " + COMPLEXA, "/haiku oi tudo bem com o plano?"):
         d = decidir(texto, BudgetState.NORMAL, DEFAULT_TIERS, PLANOS[plano])
@@ -186,7 +186,7 @@ def test_plano_fixo_usa_o_modelo_do_plano(plano, modelo):
 def test_router_escolhe_pela_complexidade():
     p = PLANOS["router"]
     assert decidir(SIMPLES, BudgetState.NORMAL, DEFAULT_TIERS, p).model == "claude-haiku-5-5"
-    assert decidir(COMPLEXA, BudgetState.NORMAL, DEFAULT_TIERS, p).model == "claude-fable-5-1"
+    assert decidir(COMPLEXA, BudgetState.NORMAL, DEFAULT_TIERS, p).model == "claude-fable-5-2"
     assert decidir("/opus " + SIMPLES, BudgetState.NORMAL, DEFAULT_TIERS, p).model == "claude-haiku-5-5"
 
 
@@ -196,7 +196,7 @@ def test_modo_economia_desce_uma_camada_e_o_teto_pausa():
         "haiku": "claude-haiku-5-5", "sonnet": "claude-haiku-5-5", "opus": "claude-sonnet-5-5",
         "fable": "claude-opus-5-5", "router": "claude-opus-5-5"}
     assert all(d.effort == "low" for d in eco.values())
-    assert decidir("pense bem " + SIMPLES, BudgetState.ECONOMY, DEFAULT_TIERS, PLANOS["router"]).route is Route.MEDIUM
+    assert decidir("pense bem " + SIMPLES, BudgetState.ECONOMY, DEFAULT_TIERS, PLANOS["router"]).route is Route.SIMPLE  # D5: forçado também desce
     for p in PLANOS.values():
         assert decidir(COMPLEXA, BudgetState.CAP_REACHED, DEFAULT_TIERS, p).route is Route.LOCAL
     assert decidir("bom dia", BudgetState.NORMAL, DEFAULT_TIERS, PLANOS["fable"]).route is Route.LOCAL   # de graça
