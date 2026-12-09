@@ -54,7 +54,8 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
   astro = ASTRO }) {
   const canvasRef = useRef(null)
   const target = useRef({ state, tier, alert, sun })
-  target.current = { state, tier, alert, sun }
+  // o laço de animação lê target a cada quadro; atualizar depois do render (regra react-hooks/refs)
+  useEffect(() => { target.current = { state, tier, alert, sun } }, [state, tier, alert, sun])
 
   useEffect(() => {
     const canvas = canvasRef.current
