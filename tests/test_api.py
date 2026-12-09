@@ -26,6 +26,15 @@ def test_sem_token_recebe_401(settings, fake_claude):
     assert client.get("/health").status_code == 200
 
 
+def test_documentacao_da_api_desligada(settings, fake_claude, tmp_path):
+    conv = build_conversation(settings, claude_client=fake_claude)
+    client = TestClient(create_app(settings, conversation=conv, hud_dir=tmp_path / "sem-hud"))
+    auth = {"Authorization": f"Bearer {settings.api_token()}"}
+    for rota in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+        assert client.get(rota).status_code == 404
+        assert client.get(rota, headers=auth).status_code == 404
+
+
 def test_chat_stream_claude_com_pensamento_custo_e_audit(settings, fake_claude):
     client, conv = _client(settings, fake_claude)
     resp = client.post("/chat/stream", headers=AUTH, json={"message": "me fala sobre o CPF 123.456.789-09"})
@@ -133,8 +142,8 @@ def test_fable_usa_fallback_e_web(settings, fake_claude):
     client, _ = _client(settings, fake_claude)
     client.post("/chat/stream", headers=AUTH, json={"message": "/fable revise este plano"})
     fable = fake_claude.calls[0]
-    assert fable["model"] == "claude-fable-5-1" and fable["output_config"] == {"effort": "high"}
-    assert fable["thinking"]["type"] == "adaptive"                     # Fable 5.1 recusa disabled/budget_tokens
+    assert fable["model"] == "claude-fable-5-2" and fable["output_config"] == {"effort": "high"}
+    assert fable["thinking"]["type"] == "adaptive"                     # Fable 5.x recusa disabled/budget_tokens
     assert fable["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in fable["betas"]
     assert any(t.get("name") == "web_search" for t in fable["tools"])
     assert fable["messages"][-2]["content"] == "revise este plano"     # prefixo /fable removido

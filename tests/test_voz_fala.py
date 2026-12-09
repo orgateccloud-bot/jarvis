@@ -30,7 +30,7 @@ def test_daniel_sintetiza_em_16_khz_rapido(sintetizar):
     assert gasto < 0.5, gasto                                                     # medido: 55 a 64 ms
 
 
-def test_voz_local_comeca_a_tocar_logo_e_cancela():
+def test_voz_local_comeca_a_tocar_logo_e_cancela(sintetizar):  # fixture: pula sem a voz (ex.: runner do CI)
     tocados, inicio, liberar = [], [], threading.Event()
 
     def tocar(audio, taxa, cancelado):

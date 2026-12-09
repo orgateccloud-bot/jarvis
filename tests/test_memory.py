@@ -88,3 +88,13 @@ async def test_conversa_consulta_a_memoria_sem_pedir_aprovacao(settings):
     res = tool_results(fake.calls[1])
     assert res and "perfil.md" in res[0]["content"] and not res[0].get("is_error")
     assert "memória do JARVIS" not in fake.calls[0]["system"]          # o perfil não vai no prompt fixo (cache)
+
+
+def test_perfil_inicial_nao_fixa_valor_do_teto():
+    # o teto muda (JARVIS_BUDGET_USD); um número gravado no perfil ficaria desatualizado e enganaria o modelo
+    import re
+
+    from jarvis.tools.memory import PERFIL_INICIAL
+
+    assert not re.search(r"US\$ ?\d", PERFIL_INICIAL.format(nome="Fulano"))
+    assert "teto mensal" in PERFIL_INICIAL
