@@ -33,7 +33,7 @@ Arquivo principal da memória do JARVIS. Atualize quando aprender algo duradouro
 - Tratamento: "{nome}". Português do Brasil.
 - Respostas curtas e diretas; detalhar só quando ele pedir.
 - Só Claude como IA. Ações com efeito sempre com confirmação; nada apagado em definitivo.
-- Custo importa: teto de US$ 15 por mês.
+- Custo importa: há teto mensal de gastos (o valor vigente é o da ferramenta custos, não fixe número aqui).
 """
 
 
