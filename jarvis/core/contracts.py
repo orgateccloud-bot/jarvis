@@ -14,7 +14,7 @@ class Route(StrEnum):
     SIMPLE = "simples"  # Haiku 5.5, effort low
     MEDIUM = "media"  # Sonnet 5.5, effort high
     COMPLEX = "complexa"  # Opus 5.5, effort xhigh
-    FABLE = "fable"  # Fable 5.1, effort high: só o topo da complexidade (~5% das perguntas) ou /fable
+    FABLE = "fable"  # Fable 5.2, effort high: só o topo da complexidade (~5% das perguntas) ou /fable
 
 
 class BudgetState(StrEnum):
