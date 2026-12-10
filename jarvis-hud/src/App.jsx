@@ -5,10 +5,12 @@ import { alvoSol } from './spike/arranjo.js'
 import './spike/spike.css'
 import TopBar from './components/TopBar.jsx'
 import { AvisosCard, CostCard, NeuralCard, VitalsCard } from './components/Cards.jsx'
+import { ClienteCard, TributarioCard } from './components/FiscalCards.jsx'
 import Transcript from './components/Transcript.jsx'
 import CommandDock from './components/CommandDock.jsx'
 import { BootIgnition, Caption, SunButton, Toasts } from './components/Overlays.jsx'
 import { useJarvis } from './hooks/useJarvis.js'
+import { usePainelFiscal } from './hooks/usePainelFiscal.js'
 
 // experimento do modo palco (?holo=1, só no npm run dev): fora do bundle principal
 const HoloSpike = lazy(() => import('./spike/HoloSpike.jsx'))
@@ -37,6 +39,8 @@ export default function App() {
   const vozLocal = useVozLocal({ online: j.online, authOk: j.authOk })
   useEffect(() => { vozEventoRef.current = vozLocal.aoEvento }, [vozLocal.aoEvento])
   const aviso = avisoDaVoz(vozLocal.voz, vozLocal.doHud)
+  // painel fiscal (perfil tributario): sem a capacidade, o hook não consulta a API
+  const fiscal = usePainelFiscal({ online: j.online && j.perfil.capacidades.painel, authOk: j.authOk })
   const { sendMessage, energyRef, approve, pushToast, marcarAviso } = j
   const [mode, setMode] = useState('auto')
   const [panelsOpen, setPanelsOpen] = useState(false)
@@ -150,11 +154,11 @@ export default function App() {
 
   return (
     <>
-      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun}
+      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
-      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} />
-      <BootIgnition nome={j.perfil.nome} />
+      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro} />
+      <BootIgnition nome={j.perfil.nome} astro={j.perfil.astro} />
       <div className={`app ${sp.holo ? 'holo' : ''}`} style={{ '--tier': TIERS[uiTier].ui }}>
         <TopBar
           phase={phase} convMode={conv.mode} tier={uiTier} online={j.online}
@@ -190,13 +194,25 @@ export default function App() {
         <div className="stage">
           <CardsContexto.Provider value={cards}>
             <div className={`panels ${panelsOpen ? 'open' : ''}`}>
-              <aside className="side side-left" aria-label="Sistema e custos">
-                {j.perfil.capacidades.sistema && <VitalsCard vitals={j.vitals} history={j.history} />}
-                <CostCard costs={j.costs} uso={j.neural?.uso} />
-              </aside>
+              {j.perfil.capacidades.painel ? (
+                <aside className="side side-left" aria-label="Tributário e cliente">
+                  <TributarioCard painel={fiscal.tributario} erro={fiscal.erro} atualizando={fiscal.atualizando}
+                    onAtualizar={fiscal.atualizarAgora} />
+                  <ClienteCard clientes={fiscal.clientes} clienteId={fiscal.clienteId} onEscolher={fiscal.escolher}
+                    cliente={fiscal.cliente} erro={fiscal.erro} />
+                </aside>
+              ) : (
+                <aside className="side side-left" aria-label="Sistema e custos">
+                  {j.perfil.capacidades.sistema && <VitalsCard vitals={j.vitals} history={j.history} />}
+                  <CostCard costs={j.costs} uso={j.neural?.uso} />
+                </aside>
+              )}
               <aside className="side side-right" aria-label="Avisos e estado neural">
                 <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} onAcao={agirAviso} ocupado={j.busy} />
                 <NeuralCard neural={j.neural} />
+                {j.perfil.capacidades.painel && j.perfil.capacidades.sistema &&
+                  <VitalsCard vitals={j.vitals} history={j.history} />}
+                {j.perfil.capacidades.painel && <CostCard costs={j.costs} uso={j.neural?.uso} />}
               </aside>
             </div>
           </CardsContexto.Provider>
@@ -206,7 +222,7 @@ export default function App() {
               onSend={ask} busy={j.busy} mode={mode} onMode={setMode}
               convMode={conv.mode} onToggleConversation={conv.toggle}
               voiceSupported={conv.supported.listen} showSuggestions={!j.messages.some(m => m.role === 'user')}
-              escolheModelo={!j.perfil.capacidades.plano} nome={j.perfil.nome}
+              escolheModelo={!j.perfil.capacidades.plano} nome={j.perfil.nome} sugestoes={j.perfil.sugestoes}
             />
           </main>
         </div>

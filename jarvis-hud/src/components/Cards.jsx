@@ -13,7 +13,7 @@ const inteiroPct = v => `${Math.round(v)}%`
 const usd4 = v => `US$ ${(v ?? 0).toFixed(4).replace('.', ',')}`
 
 // Minimizado, o card fica só com o título (e o `aside`, que já resume o conteúdo). A chave é o `id` ou o título.
-function Card({ title, aside, children, className = '', id }) {
+export function Card({ title, aside, children, className = '', id }) {
   const { minimizado, alternar } = useCard(id || title)
   return (
     <section className={`card glass ${className} ${minimizado ? 'minimizado' : ''}`}>

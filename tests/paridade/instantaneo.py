@@ -59,6 +59,10 @@ def capturar(base: Path) -> dict:
         "tem_plano": (getattr(conv, "plano", None) or getattr(conv.claude, "plano", None)) is not None,
         "tem_coach": (getattr(conv, "coach", None) or getattr(conv.claude, "coach", None)) is not None,
         "system_sha256": hashlib.sha256(system.encode()).hexdigest(),
+        # a linha de abrir_app no manifesto lista os programas instalados nesta máquina: fora dela, o hash não
+        # depende do PC (no CI não há nenhum dos programas)
+        "system_sha256_portatil": hashlib.sha256("\n".join(
+            linha for linha in system.splitlines() if not linha.startswith("- abrir_app:")).encode()).hexdigest(),
         "system_inicio": system[:160],
         "settings": campos,
         "tool_ctx": sorted(k for k, v in vars(conv.tool_ctx).items() if v is not None) if conv.tool_ctx else [],

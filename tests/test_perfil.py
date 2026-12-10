@@ -61,7 +61,7 @@ def test_aplicar_nunca_sobrescreve_o_ambiente():
     env = {"JARVIS_PORT": "9000"}
     feitas = aplicar(carregar("tributario"), env)
     assert env["JARVIS_PORT"] == "9000" and "JARVIS_PORT" not in feitas
-    assert env["JARVIS_ASSISTENTE"] == "JARVIS Tributário" and feitas == ["JARVIS_ASSISTENTE"]
+    assert env["JARVIS_ASSISTENTE"] == "JARVIS Tributário" and "JARVIS_ASSISTENTE" in feitas
 
 
 def test_settings_le_os_padroes_do_perfil_e_o_ambiente_vence(monkeypatch, tmp_path):
@@ -81,14 +81,14 @@ def test_os_json_dos_perfis_sao_os_da_pasta_do_repositorio():
 # Diferenças aceitas de propósito entre a variante e o motor único (o resto tem de bater)
 ACEITAS = {
     "principal": {"rotas": set(), "ferramentas": set()},
+    # o botão "Adiar" do lembrete (PR #30) chegou ao main depois de a variante parar
+    "iurisnotitia": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
+    "tributario": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
+    "trilhum": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
 }
 
 # Perfis cujos módulos ainda não estão no main: a paridade falha até a fase indicada (strict: o xfail avisa quando passa)
-PENDENTE = {
-    "iurisnotitia": "U2a: o perfil ainda carrega as redes sociais do principal",
-    "tributario": "U2b: agentes e painel fiscal ainda não estão no main",
-    "trilhum": "U2c: estudos, planos e coach ainda não estão no main",
-}
+PENDENTE: dict[str, str] = {}
 
 
 @pytest.mark.parametrize("perfil_id", [
@@ -109,13 +109,23 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
     assert atual["settings"]["assistente"] == esperado["settings"]["assistente"]
     assert set(atual["ferramentas"]) ^ set(esperado["ferramentas"]) <= aceitas["ferramentas"]
     assert set(atual["rotas"]) ^ set(esperado["rotas"]) <= aceitas["rotas"]
-    assert (atual["web"], atual["tem_plano"], atual["tem_coach"]) == (
-        esperado["web"], esperado["tem_plano"], esperado["tem_coach"])
+    web = True if esperado["web"] is None else esperado["web"]   # variante sem a chave da web = web sempre ligada
+    assert (atual["web"], atual["tem_plano"], atual["tem_coach"]) == (web, esperado["tem_plano"], esperado["tem_coach"])
     if perfil_id == "principal":  # o principal é o main de hoje: nada muda, nem as definições nem o prompt
         # abrir_app lista só os programas cujo .exe existe nesta máquina (apps.py, _entrada): o hash muda de um PC
         # para outro (no CI não há nenhum), então dela vale só o nome, já conferido acima
         so_aqui = {"abrir_app"}
         assert {k: v for k, v in atual["ferramentas"].items() if k not in so_aqui} == {
             k: v for k, v in esperado["ferramentas"].items() if k not in so_aqui}
-        assert atual["system_sha256"] == esperado["system_sha256"]
+        assert atual["system_sha256_portatil"] == esperado["system_sha256_portatil"]
         assert atual["capacidades"] == esperado["capacidades"]
+
+
+@pytest.mark.parametrize("perfil_id,astro", [("principal", "sol"), ("tributario", "nublado"), ("trilhum", "rochoso"),
+                                            ("iurisnotitia", "gelado")])
+def test_hud_do_perfil(perfil_id, astro, monkeypatch, tmp_path):
+    """Os astros e as sugestões que eram constantes do HUD em cada branch (marca.js, astro.js) vêm do perfil."""
+    _usar_perfil(monkeypatch, perfil_id)
+    s = Settings(data_dir=tmp_path)
+    assert s.astro == astro
+    assert (s.sugestoes[0] == "O que eu estudo hoje?") if perfil_id == "trilhum" else s.sugestoes == []

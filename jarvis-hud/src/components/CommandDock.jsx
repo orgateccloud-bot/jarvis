@@ -15,6 +15,7 @@ const MODES = [
 
 
 export default function CommandDock({ onSend, busy, mode, onMode, convMode, onToggleConversation, voiceSupported, showSuggestions,
+  sugestoes = SUGESTOES,
   escolheModelo = true, nome = 'JARVIS' }) {
   const [text, setText] = useState('')
   const inputRef = useRef(null)
@@ -43,7 +44,7 @@ export default function CommandDock({ onSend, busy, mode, onMode, convMode, onTo
     <div className="dock-wrap">
       {showSuggestions && (
         <div className="suggestions" role="list">
-          {SUGESTOES.map(s => (
+          {sugestoes.map(s => (
             <button key={s} role="listitem" className="suggestion glass" disabled={busy} onClick={() => onSend(s)}>{s}</button>
           ))}
         </div>

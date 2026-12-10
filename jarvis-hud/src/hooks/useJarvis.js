@@ -3,7 +3,7 @@ import { decideApproval, getJson, lerMensagens, streamChat, streamEvents, stream
 import { lerLimpeza, mensagensParaRepor, mensagensQueFicam, salvarLimpeza } from '../lib/telaLimpa.js'
 import { acrescentarAviso, marcarFeito, novoAviso } from '../lib/avisos.js'
 import { comAprovacaoDecidida, criarTurno } from '../lib/turno.js'
-import { PERFIL_INICIAL, perfilDe } from '../lib/perfil.js'
+import { PERFIL_INICIAL, lembrarPerfil, perfilDe } from '../lib/perfil.js'
 
 const HISTORY = 60
 let seq = 0
@@ -62,7 +62,11 @@ export function useJarvis(callbacks = {}) {
         setOnline(true)
         const novo = perfilDe(health)
         perfilAtual = novo
-        setPerfil(p => (JSON.stringify(p) === JSON.stringify(novo) ? p : novo))
+        setPerfil(p => {
+          if (JSON.stringify(p) === JSON.stringify(novo)) return p
+          lembrarPerfil(novo)
+          return novo
+        })
       } catch {
         if (alive) setOnline(false)
         return
