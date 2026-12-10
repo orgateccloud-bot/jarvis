@@ -55,7 +55,7 @@ export async function getJson(path, { auth = true } = {}) {
 }
 
 // Lê um corpo SSE e devolve cada evento "data:" já em JSON (ignora comentários de keepalive).
-async function* readSSE(res, signal) {
+export async function* readSSE(res, signal) {
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''

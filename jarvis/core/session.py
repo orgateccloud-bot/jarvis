@@ -155,6 +155,19 @@ class SessionStore:
         self._arquivar(session_id, last)
         return True
 
+    def rollover_if_prefixo_mudou(self, session_id: str, assinatura: str) -> bool:
+        """Arquiva a conversa se o prompt de sistema ou as ferramentas mudaram desde a última gravação (ex.: depois
+        de atualizar o JARVIS). Os blocos de pensamento valem só contra o prefixo que os gerou; no Fable 5.2 a API
+        recusa com 400 o histórico retomado com outro prefixo. True se começou uma conversa nova."""
+        marca = self.root / f"{session_id}.prefixo"
+        anterior = marca.read_text(encoding="utf-8").strip() if marca.exists() else None
+        mudou = bool(self.history(session_id)) and anterior != assinatura
+        if mudou:
+            self._arquivar(session_id, self.clock())
+        if anterior != assinatura:
+            marca.write_text(assinatura, encoding="utf-8")
+        return mudou
+
     def nova(self, session_id: str) -> bool:
         """Arquiva já a conversa ("Ok Jarvis" isolado, Etapa 2). True se havia histórico para arquivar."""
         if not self.history(session_id):
@@ -211,6 +224,15 @@ class Conversation:
         self.coach = coach    # nota do coach de constância, uma vez por conversa; None = desligado
         self._locks: dict[str, asyncio.Lock] = {}
         self._avisos: dict[str, list[str]] = {}   # avisos do sistema ao modelo (ex.: arquivo salvo), por sessão
+        self.assinatura = self._assinatura_do_prefixo()
+
+    def _assinatura_do_prefixo(self) -> str:
+        """Hash do prompt de sistema e das definições de ferramentas: muda quando o JARVIS é atualizado."""
+        from ..tools import WEB_TOOLS
+        defs = [self.tools[n].definition() for n in sorted(self.tools)] + WEB_TOOLS
+        bruto = json.dumps({"system": getattr(self.claude, "system", ""), "tools": defs}, sort_keys=True,
+                           ensure_ascii=False, default=str)
+        return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
 
     async def nova_conversa(self, session_id: str) -> bool:
         """Arquiva a conversa e começa outra; espera o turno em andamento terminar (mesma trava do turn)."""
@@ -242,7 +264,8 @@ class Conversation:
                 yield ev
 
     async def _turn(self, session_id: str, message: str) -> AsyncIterator[StreamEvent]:
-        nova = self.store.rollover_if_idle(session_id)
+        nova = (self.store.rollover_if_idle(session_id)
+                or self.store.rollover_if_prefixo_mudou(session_id, self.assinatura))
         budget = self.ledger.state()
         decision = decidir(message, budget, self.tiers, self.plano)
         quick = self.rules.answer(message) if decision.route is Route.LOCAL else None
@@ -346,9 +369,22 @@ class Conversation:
         model, effort = decision.model or self.tiers.simple, decision.effort or "low"
         json_retries = 0
         step = 0
+        chamou = False  # já houve chamada cobrada neste turno
         while step < MAX_STEPS:
             step += 1
             last_step = step == MAX_STEPS
+            if chamou and self.ledger.state() is BudgetState.CAP_REACHED:
+                # o teto vale a cada chamada, não só no início do turno: nada de passos novos depois dele
+                msg = (f"Parei aqui, {self.rules.user_name}: o teto mensal de US$ {self.ledger.budget:.2f} "
+                       "foi atingido no meio desta resposta.")
+                texts.append(msg)
+                yield StreamEvent(type="text", data=msg)
+                bloco = {"type": "text", "text": msg}
+                if history and history[-1]["role"] == "assistant" and isinstance(history[-1]["content"], list):
+                    history[-1]["content"].append(bloco)  # pause_turn: não pode haver dois assistant seguidos
+                else:
+                    history.append({"role": "assistant", "content": [bloco]})
+                return
             outcome: TurnOutcome | None = None
             defs = definitions_for(model, self.tools, self.web) if self.tools else None
             try:
@@ -372,6 +408,7 @@ class Conversation:
 
             self._accumulate(total, outcome)
             self._record(session_id, route, outcome)
+            chamou = True
 
             # Haiku não tem fallback no servidor: uma recusa sobe para a camada seguinte (sem anexar a recusa)
             if outcome.stop_reason == "refusal" and model in NO_SERVER_FALLBACK:
