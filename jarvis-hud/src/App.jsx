@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CosmosScene from './cosmos/CosmosScene.jsx'
-import HoloSpike from './spike/HoloSpike.jsx'
 import { SPIKE } from './spike/params.js'
 import { alvoSol } from './spike/arranjo.js'
 import './spike/spike.css'
@@ -10,6 +9,9 @@ import Transcript from './components/Transcript.jsx'
 import CommandDock from './components/CommandDock.jsx'
 import { BootIgnition, Caption, SunButton, Toasts } from './components/Overlays.jsx'
 import { useJarvis } from './hooks/useJarvis.js'
+
+// experimento do modo palco (?holo=1, só no npm run dev): fora do bundle principal
+const HoloSpike = lazy(() => import('./spike/HoloSpike.jsx'))
 import { useConversation } from './hooks/useConversation.js'
 import { useVozLocal } from './hooks/useVozLocal.js'
 import { CardsContexto, useCardsMinimizados } from './hooks/useCards.js'
@@ -48,10 +50,12 @@ export default function App() {
     const onKey = e => {
       if (SPIKE.holo && (e.key === 'p' || e.key === 'P') && !e.target.closest?.('input, textarea')) setPalco(v => !v)
     }
-    window.__spikePalco = v => setPalco(Boolean(v))
-    window.__spikeSet = novo => {
-      Object.assign(SPIKE, novo) // o cosmos lê SPIKE.flameAbs a cada quadro
-      setSp({ ...SPIKE })
+    if (import.meta.env.DEV) {
+      window.__spikePalco = v => setPalco(Boolean(v))
+      window.__spikeSet = novo => {
+        Object.assign(SPIKE, novo) // o cosmos lê SPIKE.flameAbs a cada quadro
+        setSp({ ...SPIKE })
+      }
     }
     window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKey)
@@ -183,7 +187,11 @@ export default function App() {
           </main>
         </div>
       </div>
-      {sp.holo && <HoloSpike vitals={j.vitals} history={j.history} palco={palco} view={view} />}
+      {sp.holo && (
+        <Suspense fallback={null}>
+          <HoloSpike vitals={j.vitals} history={j.history} palco={palco} view={view} />
+        </Suspense>
+      )}
       <Toasts toasts={j.toasts} onDismiss={j.dismissToast} />
     </>
   )

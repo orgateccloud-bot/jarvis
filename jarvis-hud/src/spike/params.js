@@ -6,7 +6,9 @@
 //   &lim=abs       região das chamas presa à área absoluta de hoje (4,5 × 0,105 da altura)
 //   &wc=toggle     will-change na transição do modo palco: toggle | always | never
 //   tecla P        alterna o modo palco (sol e painel para a esquerda, menores)
-const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+// D13 (07/12/2026): as variantes só valem no `npm run dev`; o build de produção usa sempre os valores padrão
+const DEV = Boolean(import.meta.env?.DEV)
+const q = new URLSearchParams(DEV && typeof location !== 'undefined' ? location.search : '')
 const num = (k, d) => {
   const v = parseFloat(q.get(k))
   return Number.isFinite(v) ? v : d
