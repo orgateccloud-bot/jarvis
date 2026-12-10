@@ -12,7 +12,8 @@ from .contracts import BudgetState, UsageRecord
 
 # US$ por 1M tokens: (entrada, saída, leitura de cache, escrita de cache 5 min = 1,25x entrada)
 PRICES: dict[str, tuple[float, float, float, float]] = {
-    "claude-fable-5-1": (10.00, 50.00, 0.25, 12.50),
+    "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),   # atual (06/12/2026)
+    "claude-fable-5-1": (10.00, 50.00, 0.25, 12.50),  # anterior: mantido para o histórico do ledger
     "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
     "claude-opus-5": (5.00, 25.00, 0.50, 6.25),
     "claude-opus-4-8": (5.00, 25.00, 0.50, 6.25),
