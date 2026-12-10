@@ -48,7 +48,7 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     memory = JarvisMemory(settings.data_dir, salt=salt)
     memory.semear(settings.user_name)
     knowledge = KnowledgeBase(settings.knowledge_dir())
-    tools = registry(knowledge=knowledge)
+    tools = registry(knowledge=knowledge, redes=settings.redes)
     audit = AuditChain(settings.data_dir / "audit.jsonl")
     return Conversation(
         claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
@@ -64,7 +64,7 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         tool_ctx=ToolContext(
             roots=settings.tool_roots(), ledger=ledger, reminders=reminders, salt=salt,
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
-            memory=memory, knowledge=knowledge, redes=Fila(settings.db_path, settings.data_dir / "redes", audit),
+            memory=memory, knowledge=knowledge, redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
             bloqueadas=[settings.data_dir],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),

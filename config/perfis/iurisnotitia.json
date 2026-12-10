@@ -1,8 +1,9 @@
 {
   "id": "iurisnotitia",
-  "descricao": "JARVIS-IurisNotitia: jurídico.",
+  "descricao": "JARVIS-IurisNotitia: jurídico, sem as redes sociais da ORGATEC.",
   "ambiente": {
     "JARVIS_ASSISTENTE": "JARVIS-IurisNotitia",
-    "JARVIS_PORT": "8004"
+    "JARVIS_PORT": "8004",
+    "JARVIS_REDES": "0"
   }
 }

@@ -47,6 +47,8 @@ class Settings(BaseModel):
     proactive: bool = Field(default_factory=lambda: _env("JARVIS_PROATIVO", "1") != "0")
     session_idle_min: int = Field(default_factory=lambda: int(_env("JARVIS_SESSAO_OCIOSA_MIN", "30")))
     pii_salt: str = Field(default_factory=lambda: _env("JARVIS_PII_SALT", ""))
+    # Redes sociais da ORGATEC (rascunhos e fila de aprovação); o perfil IurisNotitia desliga
+    redes: bool = Field(default_factory=lambda: _env("JARVIS_REDES", "1") != "0")
     # Etapa 2: escuta por voz local (microfone → "Jarvis" → Whisper → fala), sem o HUD. Desligada por padrão.
     voz_local: bool = Field(default_factory=lambda: _env("JARVIS_VOZ_LOCAL", "0") == "1")
 

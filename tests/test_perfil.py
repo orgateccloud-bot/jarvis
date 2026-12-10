@@ -81,11 +81,12 @@ def test_os_json_dos_perfis_sao_os_da_pasta_do_repositorio():
 # Diferenças aceitas de propósito entre a variante e o motor único (o resto tem de bater)
 ACEITAS = {
     "principal": {"rotas": set(), "ferramentas": set()},
+    # o botão "Adiar" do lembrete (PR #30) chegou ao main depois de a variante parar
+    "iurisnotitia": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
 }
 
 # Perfis cujos módulos ainda não estão no main: a paridade falha até a fase indicada (strict: o xfail avisa quando passa)
 PENDENTE = {
-    "iurisnotitia": "U2a: o perfil ainda carrega as redes sociais do principal",
     "tributario": "U2b: agentes e painel fiscal ainda não estão no main",
     "trilhum": "U2c: estudos, planos e coach ainda não estão no main",
 }

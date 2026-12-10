@@ -64,9 +64,10 @@ class ToolError(Exception):
     """Erro esperado de ferramenta (vira tool_result com is_error, sem stack trace)."""
 
 
-def registry(apps_json: Path | None = None, knowledge: Any = None) -> dict[str, Tool]:
-    """Todas as ferramentas. A lista de programas de abrir_app vem de config/apps.json (ou de apps_json); a
-    descrição de buscar_conhecimento, das áreas da base (knowledge: KnowledgeBase)."""
+def registry(apps_json: Path | None = None, knowledge: Any = None, redes: bool = True) -> dict[str, Tool]:
+    """Ferramentas deste JARVIS. A lista de programas de abrir_app vem de config/apps.json (ou de apps_json); a
+    descrição de buscar_conhecimento, das áreas da base (knowledge: KnowledgeBase). redes=False tira as das redes
+    sociais (perfil sem o módulo)."""
     from .apps import CATALOGO_PADRAO, app_tools, carregar_catalogo
     from .disk import DISK_TOOLS
     from .files import FILE_TOOLS
@@ -81,7 +82,7 @@ def registry(apps_json: Path | None = None, knowledge: Any = None) -> dict[str, 
     conhecimento = KNOWLEDGE_TOOLS if knowledge is None else knowledge_tools(knowledge.areas_em_uso()
                                                                              or knowledge.areas())
     tools = [*SYSTEM_TOOLS, *FILE_TOOLS, *TASK_TOOLS, *DISK_TOOLS, *SETTINGS_TOOLS, *MEMORY_TOOLS, *conhecimento,
-             *apps, *REDES_TOOLS]
+             *apps, *(REDES_TOOLS if redes else [])]
     return {t.name: t for t in tools}
 
 
