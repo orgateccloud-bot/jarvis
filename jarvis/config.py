@@ -10,8 +10,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+from .perfil import aplicar, carregar, perfil_ativo
+
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+# Motor único: o perfil deste processo (JARVIS_PERFIL) preenche os padrões que o ambiente e o .env não definiram
+aplicar(carregar(perfil_ativo()))
 
 
 def _env(name: str, default: str) -> str:
@@ -36,7 +40,9 @@ class Settings(BaseModel):
     economy_threshold: float = 0.8
 
     user_name: str = Field(default_factory=lambda: _env("JARVIS_NOME", "Senhor"))
-    # nome deste JARVIS (prompt, saudação falada e HUD, que o lê em /health); cada branch tem o seu padrão
+    # perfil deste processo (config/perfis/<id>.json); o /health o informa
+    perfil: str = Field(default_factory=perfil_ativo)
+    # nome deste JARVIS (prompt, saudação falada e HUD, que o lê em /health); cada perfil tem o seu padrão
     assistente: str = Field(default_factory=lambda: _env("JARVIS_ASSISTENTE", "JARVIS"))
     proactive: bool = Field(default_factory=lambda: _env("JARVIS_PROATIVO", "1") != "0")
     session_idle_min: int = Field(default_factory=lambda: int(_env("JARVIS_SESSAO_OCIOSA_MIN", "30")))

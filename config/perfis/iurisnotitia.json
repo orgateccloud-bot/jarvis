@@ -1,0 +1,8 @@
+{
+  "id": "iurisnotitia",
+  "descricao": "JARVIS-IurisNotitia: jurídico.",
+  "ambiente": {
+    "JARVIS_ASSISTENTE": "JARVIS-IurisNotitia",
+    "JARVIS_PORT": "8004"
+  }
+}

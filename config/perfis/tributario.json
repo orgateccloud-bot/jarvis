@@ -1,0 +1,8 @@
+{
+  "id": "tributario",
+  "descricao": "JARVIS Tributário: agentes e painel fiscal (módulos chegam na U2b).",
+  "ambiente": {
+    "JARVIS_ASSISTENTE": "JARVIS Tributário",
+    "JARVIS_PORT": "8002"
+  }
+}

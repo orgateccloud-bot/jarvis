@@ -159,6 +159,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
             "status": "online",
             "versao": __version__,
             "assistente": settings.assistente,
+            "perfil": settings.perfil,
             "capacidades": capacidades(app, settings),
             "modelos": [settings.model_simple, settings.model_medium, settings.model_complex, settings.model_fable],
             "hora": datetime.now().isoformat(),

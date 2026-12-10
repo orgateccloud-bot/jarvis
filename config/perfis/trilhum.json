@@ -1,0 +1,8 @@
+{
+  "id": "trilhum",
+  "descricao": "JARVIS-TRILHUM: agenda e progresso do Trilhum, só leitura (módulos chegam na U2c).",
+  "ambiente": {
+    "JARVIS_ASSISTENTE": "JARVIS-TRILHUM",
+    "JARVIS_PORT": "8003"
+  }
+}
