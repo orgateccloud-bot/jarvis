@@ -25,6 +25,7 @@ class ToolContext:
     memory: Any = None                                                       # JarvisMemory
     knowledge: Any = None                                                    # KnowledgeBase
     redes: Any = None                                                        # Fila (redes sociais)
+    agentes: Any = None                                                      # Orquestrador (Etapa 3)
     home: Path = field(default_factory=Path.home)  # ponto de partida dos caminhos relativos (não é raiz)
     bloqueadas: list[Path] = field(default_factory=list)  # pastas nunca acessíveis (ex.: dados/ com token e salt)
 
@@ -39,6 +40,7 @@ class Tool:
     needs_approval: bool = False
     details: Callable[[Any, Any], dict] | None = None  # extra para o card de aprovação (ex.: itens e GB do lote)
     builtin: dict | None = None       # ferramenta definida pela Anthropic (sem schema próprio), ex.: memória
+    assincrona: bool = False          # run é uma corrotina (ex.: comandar um agente que chama o Claude)
 
     def definition(self) -> dict:
         if self.builtin:

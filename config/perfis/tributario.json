@@ -1,8 +1,11 @@
 {
   "id": "tributario",
-  "descricao": "JARVIS Tributário: agentes e painel fiscal (módulos chegam na U2b).",
+  "descricao": "JARVIS Tributário: agente tributário e painel fiscal, sem as redes sociais da ORGATEC.",
   "ambiente": {
     "JARVIS_ASSISTENTE": "JARVIS Tributário",
-    "JARVIS_PORT": "8002"
+    "JARVIS_PORT": "8002",
+    "JARVIS_PAINEL": "1",
+    "JARVIS_AGENTES": "tributario",
+    "JARVIS_REDES": "0"
   }
 }

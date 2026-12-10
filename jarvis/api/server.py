@@ -9,6 +9,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import anthropic
 import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi import Path as Caminho
@@ -41,15 +42,44 @@ from ..tools.journal import MoveJournal
 from ..tools.memory import JarvisMemory
 
 
-def build_conversation(settings: Settings, claude_client=None, approval_timeout_s: float = 60.0) -> Conversation:
+def clientes_proprios(settings: Settings) -> dict:
+    """Agente com JARVIS_AGENTE_<ID>_API_KEY ganha um cliente da Anthropic só dele (o gasto sai separado no console).
+    A chave vai do ambiente direto para o cliente: não é guardada nem registrada em log."""
+    return {a: anthropic.AsyncAnthropic(api_key=chave) for a in settings.agentes if (chave := settings.chave_agente(a))}
+
+
+def build_orquestrador(settings: Settings, audit: AuditChain, ledger: CostLedger, client, salt: str, knowledge,
+                       clientes: dict | None = None):
+    """Etapa 3: o orquestrador dos agentes (None com JARVIS_AGENTES vazio ou 0)."""
+    if not settings.agentes:
+        return None
+    from ..agentes.orquestrador import Orquestrador
+    from ..agentes.registro import Registro
+
+    return Orquestrador(Registro(settings.db_path), audit, ledger, client=client, salt=salt,
+                        pasta=settings.agentes_dir(), conhecimento=knowledge, ativos=settings.agentes,
+                        espera_s=settings.agentes_espera_s, clientes=clientes)
+
+
+def build_conversation(settings: Settings, claude_client=None, approval_timeout_s: float = 60.0,
+                       agent_client=None) -> Conversation:
+    """agent_client: cliente do Claude de todos os agentes, acima das chaves próprias (os testes usam um falso
+    separado). Sem ele, o agente com chave própria usa um cliente só dele e os outros, o do JARVIS."""
     ledger = CostLedger(settings.db_path, settings.monthly_budget_usd, settings.economy_threshold)
     salt = settings.salt()
     reminders = ReminderStore(settings.db_path)
     memory = JarvisMemory(settings.data_dir, salt=salt)
     memory.semear(settings.user_name)
-    knowledge = KnowledgeBase(settings.knowledge_dir())
-    tools = registry(knowledge=knowledge, redes=settings.redes)
     audit = AuditChain(settings.data_dir / "audit.jsonl")
+    knowledge = KnowledgeBase(settings.knowledge_dir())
+    claude_client = claude_client or anthropic.AsyncAnthropic()
+    agentes = build_orquestrador(settings, audit, ledger, agent_client or claude_client, salt, knowledge,
+                                 clientes=None if agent_client is not None else clientes_proprios(settings))
+    tools = registry(knowledge=knowledge, redes=settings.redes)
+    if agentes is not None:
+        from ..tools.agentes import ferramentas_agentes
+
+        tools |= {t.name: t for t in ferramentas_agentes(agentes.catalogo())}
     return Conversation(
         claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
                            assistente=settings.assistente),
@@ -64,7 +94,8 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         tool_ctx=ToolContext(
             roots=settings.tool_roots(), ledger=ledger, reminders=reminders, salt=salt,
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
-            memory=memory, knowledge=knowledge, redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
+            memory=memory, knowledge=knowledge, agentes=agentes,
+            redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
             bloqueadas=[settings.data_dir],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
@@ -86,13 +117,17 @@ def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
 
 def create_app(settings: Settings | None = None, conversation: Conversation | None = None,
                monitor: Monitor | None = None, proactive: bool | None = None,
-               hud_dir: Path = HUD_DIST, iniciar_voz: bool = True) -> FastAPI:
+               hud_dir: Path = HUD_DIST, iniciar_voz: bool = True, painel_servicos: tuple | None = None,
+               iniciar_painel: bool = True) -> FastAPI:
     settings = settings or get_settings()
     token = settings.api_token()
     conv = conversation or build_conversation(settings)
     logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
     bus = EventBus()
     psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
+    agentes = conv.tool_ctx.agentes if conv.tool_ctx else None
+    if agentes is not None:
+        agentes.publicar = bus.publish   # Etapa 3: fim de tarefa, falha, recusa e configuração vão ao HUD
     monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
                                  assistente=settings.assistente)
     proactive = settings.proactive if proactive is None else proactive
@@ -111,12 +146,33 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         voz_estado = EstadoVoz(ao_mudar=lambda estado: publicar_voz("voz", estado))
         supervisor = Supervisor(voz_estado) if iniciar_voz else None
 
+    # Painel fiscal do HUD (card tributário e card do cliente). JARVIS_PAINEL=0: sem rotas e sem coleta.
+    coleta = clientes = None
+    if settings.painel:
+        from ..painel.clientes import montar_servico
+        from ..painel.coleta import ArmazemPainel, ServicoColeta
+        from ..painel.fontes import carregar
+
+        coleta, clientes = painel_servicos or (
+            ServicoColeta(ArmazemPainel(settings.db_path), carregar(settings.fontes_fiscais())),
+            montar_servico(settings),
+        )
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         tasks = [asyncio.create_task(run_monitor(monitor, bus))] if proactive else []
         if supervisor:
             tasks.append(asyncio.create_task(supervisor.rodar()))
+        if coleta is not None and iniciar_painel:
+            from ..painel.coleta import repetir
+
+            fiscal_s, clientes_s = settings.fiscal_intervalo_min * 60, settings.clientes_intervalo_min * 60
+            tasks.append(asyncio.create_task(repetir(coleta.coletar, fiscal_s, "fontes fiscais")))
+            tasks.append(asyncio.create_task(repetir(clientes.atualizar, clientes_s, "fontes de clientes",
+                                                     espera_inicial_s=60)))
         yield
+        if agentes is not None:
+            await agentes.encerrar()
         if supervisor:
             supervisor.parar()
         for task in tasks:
@@ -152,6 +208,12 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         from .redes import rotas as rotas_redes
 
         app.include_router(rotas_redes(fila, require_token))
+
+    if coleta is not None:
+        from .painel import rotas as rotas_painel
+
+        app.include_router(rotas_painel(coleta, clientes, require_token))
+        app.state.painel = (coleta, clientes)
 
     @app.get("/health")
     async def health():
@@ -233,6 +295,11 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     @app.get("/audit/verify", dependencies=[Depends(require_token)])
     async def audit_verify():
         return {"integra": conv.audit.verify()}
+
+    if agentes is not None:  # Etapa 3: antes do mount do HUD, que pega tudo o que sobrar
+        from .agentes import rotas_agentes
+
+        app.include_router(rotas_agentes(agentes, require_token, conv.tool_ctx))
 
     # HUD buildado (npm run build) servido pela própria API: sem servidor de desenvolvimento.
     # Montado por último, então as rotas acima têm prioridade.
