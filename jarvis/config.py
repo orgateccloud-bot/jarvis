@@ -65,6 +65,53 @@ class Settings(BaseModel):
     agentes: list[str] = Field(default_factory=lambda: [
         a.strip() for a in _env("JARVIS_AGENTES", "").split(",") if a.strip() and a.strip() != "0"])
     agentes_espera_s: float = Field(default_factory=lambda: float(_env("JARVIS_AGENTES_ESPERA_S", "20")))
+    # Trilhum (perfil trilhum): agenda, planos e progresso do Trilhum, só leitura. 1 liga as ferramentas trilhum_*.
+    estudos: bool = Field(default_factory=lambda: _env("JARVIS_ESTUDOS", "0") == "1")
+    # Só Trilhum (perfil trilhum): só o Trilhum e o Direito, com a base jurídica que o JARVIS-IurisNotitia abastece;
+    # não lê nem mexe no Windows (sem arquivos, disco, programas, CPU/RAM, web nem sandbox). Desligado no principal.
+    so_trilhum: bool = Field(default_factory=lambda: _env("JARVIS_SO_TRILHUM", "0") == "1")
+    areas_juridicas: list[str] = Field(
+        default_factory=lambda: [a for a in _env("JARVIS_AREAS", "juridico,oab,tributario").split(",") if a.strip()])
+    # Aluno do Trilhum ULTRA (uma instância por aluno): plano do JARVIS (haiku, sonnet, opus, fable ou router; vazio =
+    # o dono, sem plano) e o teto mensal = preço do plano x fração / câmbio (JARVIS_BUDGET_USD só pode baixar)
+    plano_jarvis: str = Field(default_factory=lambda: _env("JARVIS_PLANO", ""))
+    cambio: float = Field(default_factory=lambda: float(_env("JARVIS_CAMBIO", "5.5")))
+    teto_fracao: float = Field(default_factory=lambda: float(_env("JARVIS_TETO_FRACAO", "0.5")))
+    # Avisos pelo WhatsApp 30 min antes de cada bloco (0 = desligado)
+    whatsapp_avisos: bool = Field(default_factory=lambda: _env("JARVIS_WHATSAPP_AVISOS", "0") == "1")
+
+    def coach(self) -> bool:
+        """Coach de constância nas conversas: ligado por padrão para um aluno (JARVIS_PLANO), opcional para o dono."""
+        return _env("JARVIS_COACH", "1" if self.plano_jarvis else "0") == "1"
+
+    def whatsapp_destino(self) -> tuple[str, str]:
+        """Número e data do consentimento (LGPD) do aluno. No Trilhum ficam em assinantes/{uid}.whatsapp e
+        whatsappConsentimento (Firestore); sem JARVIS_TRILHUM_UID, valem estes. Lidos na hora: fora do repr."""
+        return _env("JARVIS_WHATSAPP_NUMERO", ""), _env("JARVIS_WHATSAPP_CONSENTIMENTO", "")
+
+    def firebase(self) -> tuple[str, str, str, str]:
+        """Firestore do Trilhum (sync/{uid} e assinantes/{uid}, só leitura): uid do aluno (o código que ele copia no
+        app), projeto, arquivo da conta de serviço (fora do Git) e, no modo teste, o emulador local (127.0.0.1:8085,
+        projeto demo-trilhum). Com o uid, o progresso, o número e o consentimento vêm de lá e a configuração local do
+        WhatsApp é ignorada. Lidos do ambiente na hora: não são campos, então não aparecem no repr."""
+        return (_env("JARVIS_TRILHUM_UID", ""), _env("JARVIS_FIREBASE_PROJETO", "trilha-estudos-2026"),
+                _env("JARVIS_FIREBASE_CREDENCIAIS", ""), _env("JARVIS_FIRESTORE_EMULADOR", ""))
+
+    def whatsapp_dry_run(self) -> bool:
+        """1 (padrão) = os avisos só vão para o log, mesmo com a conta da Meta configurada."""
+        return _env("JARVIS_WHATSAPP_DRY_RUN", "1") != "0"
+
+    def whatsapp_antecedencia_min(self) -> int:
+        return int(_env("JARVIS_WHATSAPP_ANTECEDENCIA_MIN", "30"))
+
+    def whatsapp_feriado(self) -> bool:
+        """1 (padrão) = avisa nos feriados (o Trilhum mantém os blocos); 0 = não avisa."""
+        return _env("JARVIS_WHATSAPP_FERIADO", "1") != "0"
+
+    def meta_whatsapp(self) -> tuple[str, str, str, str, str]:
+        """Meta Cloud API: token, id do número, nome do modelo aprovado, idioma e versão da Graph API."""
+        return (_env("JARVIS_META_TOKEN", ""), _env("JARVIS_META_NUMERO_ID", ""), _env("JARVIS_META_MODELO", ""),
+                _env("JARVIS_META_IDIOMA", ""), _env("JARVIS_META_VERSAO", ""))
 
     def chave_agente(self, agente_id: str) -> str:
         """Chave da Anthropic só do agente ("" = usa a do JARVIS). Lida do ambiente na hora: não é campo, então não
@@ -92,6 +139,14 @@ class Settings(BaseModel):
     def knowledge_dir(self) -> Path:
         """Base de conhecimento do especialista (leis e documentos): JARVIS_CONHECIMENTO ou D:\\JARVIS-Conhecimento."""
         return Path(_env("JARVIS_CONHECIMENTO", "D:\\JARVIS-Conhecimento"))
+
+    def trilhum_dir(self) -> Path:
+        """Projeto do Trilhum (planos de estudo, só leitura): JARVIS_TRILHUM_DIR ou D:\\01_Projetos_Ativos\\Geladeira\\edtech-ai-platform\\trilhum."""
+        return Path(_env("JARVIS_TRILHUM_DIR", "D:\\01_Projetos_Ativos\\Geladeira\\edtech-ai-platform\\trilhum"))
+
+    def trilhum_plano(self) -> str:
+        """Plano usado quando o pedido não diz qual (JARVIS_TRILHUM_PLANO); vazio = o em andamento."""
+        return _env("JARVIS_TRILHUM_PLANO", "")
 
     def agentes_dir(self) -> Path:
         """Entregas dos agentes (laudos), uma subpasta por agente: <JARVIS_ARQUIVO>\\Agentes."""

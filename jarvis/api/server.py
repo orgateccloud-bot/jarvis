@@ -26,11 +26,20 @@ HUD_DIST = ROOT / "jarvis-hud" / "dist"
 # (DNS rebinding) chega com outro Host e recebe a página sem ele.
 HOSTS_LOCAIS = {"127.0.0.1", "localhost", "[::1]"}
 from ..conhecimento.base import KnowledgeBase
+from ..conhecimento.restrita import BaseRestrita
 from ..core.approvals import Approvals
 from ..core.audit import AuditChain
 from ..core.contracts import AdiarLembrete, ApprovalDecision, ChatRequest, StreamEvent
 from ..core.costs import CostLedger
-from ..core.llm import ClaudeBrain, RuleResponder
+from ..core.llm import (
+    PROMPT_TRILHUM,
+    SYSTEM_PROMPT,
+    ClaudeBrain,
+    RuleResponder,
+    nota_sem_sistema,
+    telemetry_note,
+)
+from ..core.planos import plano_jarvis
 from ..core.router import Tiers
 from ..core.session import Conversation, SessionStore
 from ..proactive.bus import EventBus, ProactiveEvent, event_source
@@ -61,29 +70,53 @@ def build_orquestrador(settings: Settings, audit: AuditChain, ledger: CostLedger
                         espera_s=settings.agentes_espera_s, clientes=clientes)
 
 
+# Ferramentas de um aluno do Trilhum (JARVIS_PLANO): só o plano de estudo, a memória e os lembretes. Arquivos,
+# disco, programas e o sistema do PC ficam de fora.
+FERRAMENTAS_ALUNO = {"trilhum_agenda", "trilhum_plano", "trilhum_planos", "trilhum_progresso", "memory",
+                     "criar_lembrete", "lembretes_listar", "cancelar_lembrete"}
+
+
 def build_conversation(settings: Settings, claude_client=None, approval_timeout_s: float = 60.0,
                        agent_client=None) -> Conversation:
     """agent_client: cliente do Claude de todos os agentes, acima das chaves próprias (os testes usam um falso
     separado). Sem ele, o agente com chave própria usa um cliente só dele e os outros, o do JARVIS."""
-    ledger = CostLedger(settings.db_path, settings.monthly_budget_usd, settings.economy_threshold)
+    plano = plano_jarvis(settings.plano_jarvis)
+    teto = settings.monthly_budget_usd
+    if plano:   # o teto do aluno vem do plano; JARVIS_BUDGET_USD só pode baixar
+        teto = min(teto, plano.teto_usd(settings.cambio, settings.teto_fracao))
+    ledger = CostLedger(settings.db_path, teto, settings.economy_threshold)
     salt = settings.salt()
     reminders = ReminderStore(settings.db_path)
     memory = JarvisMemory(settings.data_dir, salt=salt)
     memory.semear(settings.user_name)
     audit = AuditChain(settings.data_dir / "audit.jsonl")
     knowledge = KnowledgeBase(settings.knowledge_dir())
+    if settings.so_trilhum:   # só as áreas jurídicas da base que o JARVIS-IurisNotitia abastece
+        knowledge = BaseRestrita(knowledge, settings.areas_juridicas)
     claude_client = claude_client or anthropic.AsyncAnthropic()
     agentes = build_orquestrador(settings, audit, ledger, agent_client or claude_client, salt, knowledge,
                                  clientes=None if agent_client is not None else clientes_proprios(settings))
-    tools = registry(knowledge=knowledge, redes=settings.redes)
+    tools = registry(knowledge=knowledge, redes=settings.redes, estudos=settings.estudos,
+                     so_trilhum=settings.so_trilhum)
+    web = not settings.so_trilhum
+    if plano:
+        tools = {k: v for k, v in tools.items() if k in FERRAMENTAS_ALUNO}
+    trilhum = None
+    if settings.estudos or settings.so_trilhum:   # perfil trilhum
+        from ..estudos.sincronizacao import SincronizacaoTrilhum
+        from ..estudos.trilhum import Trilhum
+
+        trilhum = Trilhum(settings.trilhum_dir(), settings.trilhum_plano(),
+                          sync=SincronizacaoTrilhum.da_config(settings, salt))
     if agentes is not None:
         from ..tools.agentes import ferramentas_agentes
 
         tools |= {t.name: t for t in ferramentas_agentes(agentes.catalogo())}
     return Conversation(
-        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
-                           assistente=settings.assistente),
-        rules=RuleResponder(settings.user_name),
+        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client,
+                           manifesto=manifesto(tools, web), assistente=settings.assistente,
+                           prompt=PROMPT_TRILHUM if settings.so_trilhum else SYSTEM_PROMPT),
+        rules=RuleResponder(settings.user_name, ler_sistema=not settings.so_trilhum),
         ledger=ledger,
         audit=audit,
         store=SessionStore(settings.data_dir / "sessions", idle=timedelta(minutes=settings.session_idle_min)),
@@ -94,12 +127,25 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         tool_ctx=ToolContext(
             roots=settings.tool_roots(), ledger=ledger, reminders=reminders, salt=salt,
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
-            memory=memory, knowledge=knowledge, agentes=agentes,
+            memory=memory, knowledge=knowledge, agentes=agentes, trilhum=trilhum,
             redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
             bloqueadas=[settings.data_dir],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
+        plano=plano,
+        coach=_coach(settings, trilhum, plano),
+        web=web,
+        contexto=nota_sem_sistema if settings.so_trilhum else telemetry_note,
     )
+
+
+def _coach(settings: Settings, trilhum, plano):
+    """Nota do coach de constância (perfil trilhum); None sem o Trilhum ou com o coach desligado."""
+    if trilhum is None or not settings.coach():
+        return None
+    from ..estudos.coach import provedor_coach
+
+    return provedor_coach(trilhum, plano.nome if plano else "")
 
 
 def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
@@ -129,7 +175,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     if agentes is not None:
         agentes.publicar = bus.publish   # Etapa 3: fim de tarefa, falha, recusa e configuração vão ao HUD
     monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
-                                 assistente=settings.assistente)
+                                 assistente=settings.assistente, ler_sistema=not settings.so_trilhum)
     proactive = settings.proactive if proactive is None else proactive
 
     # Etapa 2: escuta por voz local. Com a flag em 0, nada disto existe (nem rota, nem processo).
@@ -163,6 +209,12 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         tasks = [asyncio.create_task(run_monitor(monitor, bus))] if proactive else []
         if supervisor:
             tasks.append(asyncio.create_task(supervisor.rodar()))
+        if settings.whatsapp_avisos and conv.tool_ctx is not None and conv.tool_ctx.trilhum is not None:
+            from ..estudos.avisos import montar, run_avisos
+
+            agendador = montar(settings, conv.tool_ctx.trilhum)
+            logger.info(f"avisos WhatsApp ligados ({'dry-run' if agendador.envio.dry_run else 'Meta Cloud API'})")
+            tasks.append(asyncio.create_task(run_avisos(agendador)))
         if coleta is not None and iniciar_painel:
             from ..painel.coleta import repetir
 
@@ -282,6 +334,8 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
 
     @app.get("/system/status", dependencies=[Depends(require_token)])
     async def system_status():
+        if settings.so_trilhum:   # perfil só Trilhum: não lê o Windows (o HUD ignora o 404 e esconde os medidores)
+            raise HTTPException(status_code=404, detail="este JARVIS não lê o sistema")
         mem = psutil.virtual_memory()
         boot = datetime.fromtimestamp(psutil.boot_time())
         return {

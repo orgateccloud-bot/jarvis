@@ -84,12 +84,11 @@ ACEITAS = {
     # o botão "Adiar" do lembrete (PR #30) chegou ao main depois de a variante parar
     "iurisnotitia": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
     "tributario": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
+    "trilhum": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
 }
 
 # Perfis cujos módulos ainda não estão no main: a paridade falha até a fase indicada (strict: o xfail avisa quando passa)
-PENDENTE = {
-    "trilhum": "U2c: estudos, planos e coach ainda não estão no main",
-}
+PENDENTE: dict[str, str] = {}
 
 
 @pytest.mark.parametrize("perfil_id", [
@@ -110,8 +109,8 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
     assert atual["settings"]["assistente"] == esperado["settings"]["assistente"]
     assert set(atual["ferramentas"]) ^ set(esperado["ferramentas"]) <= aceitas["ferramentas"]
     assert set(atual["rotas"]) ^ set(esperado["rotas"]) <= aceitas["rotas"]
-    assert (atual["web"], atual["tem_plano"], atual["tem_coach"]) == (
-        esperado["web"], esperado["tem_plano"], esperado["tem_coach"])
+    web = True if esperado["web"] is None else esperado["web"]   # variante sem a chave da web = web sempre ligada
+    assert (atual["web"], atual["tem_plano"], atual["tem_coach"]) == (web, esperado["tem_plano"], esperado["tem_coach"])
     if perfil_id == "principal":  # o principal é o main de hoje: nada muda, nem as definições nem o prompt
         # abrir_app lista só os programas cujo .exe existe nesta máquina (apps.py, _entrada): o hash muda de um PC
         # para outro (no CI não há nenhum), então dela vale só o nome, já conferido acima

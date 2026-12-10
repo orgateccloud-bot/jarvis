@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -27,8 +27,11 @@ from .llm import (
     delegacao_note,
     telemetry_note,
 )
-from .privacy import sanitizar
-from .router import DEFAULT_TIERS, Tiers, decide, escalate, strip_force
+from .planos import PlanoJarvis, decidir
+from .privacy import anonimizar_contato, sanitizar
+from .router import DEFAULT_TIERS, Tiers, escalate, strip_force
+
+COACH_MARCA = "[coach de estudos]"   # o início da nota do coach (jarvis.estudos.coach.MARCA)
 
 MAX_STEPS = 6          # iterações do loop agêntico por turno
 MAX_JSON_RETRIES = 2   # reemissões quando a entrada de ferramenta chega ilegível
@@ -201,7 +204,13 @@ class Conversation:
         tools: dict | None = None,
         tool_ctx=None,
         approvals: Approvals | None = None,
+        plano: PlanoJarvis | None = None,
+        coach: Callable[[], str | None] | None = None,
+        web: bool = True,
+        contexto: Callable[[], str] = telemetry_note,
     ):
+        self.web = web            # False: sem busca na web e sem o sandbox de código (perfil só Trilhum)
+        self.contexto = contexto  # nota de cada turno; nota_sem_sistema no perfil só Trilhum (não lê o Windows)
         self.claude = claude
         self.rules = rules
         self.ledger = ledger
@@ -212,6 +221,8 @@ class Conversation:
         self.tools = tools or {}
         self.tool_ctx = tool_ctx
         self.approvals = approvals or Approvals()
+        self.plano = plano    # plano do JARVIS do aluno (modelo fixo ou Router); None = o dono, sem plano
+        self.coach = coach    # nota do coach de constância, uma vez por conversa; None = desligado
         self._locks: dict[str, asyncio.Lock] = {}
         self._avisos: dict[str, list[str]] = {}   # avisos do sistema ao modelo (ex.: arquivo salvo), por sessão
         self.assinatura = self._assinatura_do_prefixo()
@@ -236,8 +247,12 @@ class Conversation:
             return self.store.nova(session_id)
 
     def pergunta(self, message: str) -> str:
-        """A pergunta como entra na conversa e aparece na tela: sem o prefixo de camada e com CPF e CNPJ mascarados."""
-        return sanitizar(strip_force(message), salt=self.salt)
+        """A pergunta como entra na conversa e aparece na tela: sem o prefixo de camada e com CPF e CNPJ mascarados
+        (e, para aluno, e-mail e telefone)."""
+        texto = sanitizar(strip_force(message), salt=self.salt)
+        if self.plano:   # aluno: e-mail e telefone também ficam fora do Claude e da tela
+            texto = anonimizar_contato(texto)
+        return texto
 
     def mensagens(self, session_id: str, limite: int = 40) -> dict:
         """Últimas mensagens para o HUD repor a tela depois do F5. `conversa` identifica esta conversa (a nota do
@@ -258,7 +273,7 @@ class Conversation:
         nova = (self.store.rollover_if_idle(session_id)
                 or self.store.rollover_if_prefixo_mudou(session_id, self.assinatura))
         budget = self.ledger.state()
-        decision = decide(message, budget, self.tiers, agentes=self._agentes())
+        decision = decidir(message, budget, self.tiers, self.plano, agentes=self._agentes())
         quick = self.rules.answer(message) if decision.route is Route.LOCAL else None
         if decision.route is Route.LOCAL and quick is None and budget is not BudgetState.CAP_REACHED:
             # parecia trivial, mas nenhuma regra responde: vai para o modelo simples
@@ -281,15 +296,24 @@ class Conversation:
         try:
             if route is Route.LOCAL:
                 notice = quick or (
+                    f"O limite mensal do seu plano JARVIS {self.plano.nome} foi atingido, {self.rules.user_name}. "
+                    "Volto a conversar no próximo mês; até lá, siga o seu plano no Trilhum." if self.plano else
                     f"O teto mensal de US$ {self.ledger.budget:.2f} foi atingido, {self.rules.user_name}. "
                     "O Claude volta no próximo mês, ou antes se o teto (JARVIS_BUDGET_USD) for aumentado."
                 )
             else:
-                nota = telemetry_note()
+                nota = self.contexto()
                 if decision.delegar:
                     nota += f"\n{delegacao_note(decision.delegar)}"
                 elif decision.area:
                     nota += f"\n{area_note(decision.area)}"
+                if self.coach and not any(m.get("role") == "system" and COACH_MARCA in str(m.get("content"))
+                                          for m in history):
+                    try:   # uma vez por conversa: depois do rollover o histórico volta vazio e a nota vem de novo
+                        if nota_coach := await asyncio.to_thread(self.coach):
+                            nota = f"{nota_coach}\n\n{nota}"
+                    except Exception:  # noqa: BLE001 — sem o coach a conversa segue
+                        logger.exception("nota do coach")
                 if avisos := self._avisos.pop(session_id, None):
                     nota += "\n[desde a última resposta] " + "; ".join(avisos) + "."
                 history.append({"role": "system", "content": nota})
@@ -372,7 +396,7 @@ class Conversation:
                     history.append({"role": "assistant", "content": [bloco]})
                 return
             outcome: TurnOutcome | None = None
-            defs = definitions_for(model, self.tools) if self.tools else None
+            defs = definitions_for(model, self.tools, self.web) if self.tools else None
             try:
                 stream = self.claude.stream(
                     history, model, effort, tools=defs,
