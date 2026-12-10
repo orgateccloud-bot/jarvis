@@ -41,6 +41,10 @@ class ApprovalDecision(BaseModel):
     aprovar: bool
 
 
+class AdiarLembrete(BaseModel):
+    minutos: int = Field(default=10, ge=1, le=240)
+
+
 class StreamEvent(BaseModel):
     """Evento enviado ao HUD por SSE."""
 

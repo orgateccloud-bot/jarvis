@@ -27,7 +27,7 @@ HOSTS_LOCAIS = {"127.0.0.1", "localhost", "[::1]"}
 from ..conhecimento.base import KnowledgeBase
 from ..core.approvals import Approvals
 from ..core.audit import AuditChain
-from ..core.contracts import ApprovalDecision, ChatRequest, StreamEvent
+from ..core.contracts import AdiarLembrete, ApprovalDecision, ChatRequest, StreamEvent
 from ..core.costs import CostLedger
 from ..core.llm import ClaudeBrain, RuleResponder
 from ..core.router import Tiers
@@ -204,6 +204,14 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         if espelho is not None:  # decidida por voz ou por clique, o card do HUD acompanha
             espelho.publish(StreamEvent(type="aprovacao", data={"id": approval_id, "aprovado": body.aprovar}))
         return {"ok": True, "aprovado": body.aprovar}
+
+    @app.post("/lembretes/{lembrete_id}/adiar", dependencies=[Depends(require_token)])
+    async def adiar_lembrete(lembrete_id: int, body: AdiarLembrete):
+        """Botão "Adiar" do aviso de lembrete: sem Claude, sem custo."""
+        novo = await asyncio.to_thread(conv.tool_ctx.reminders.adiar, lembrete_id, body.minutos)
+        if novo is None:
+            raise HTTPException(status_code=404, detail="lembrete inexistente")
+        return {"ok": True, "id": novo.id, "quando": novo.quando.isoformat(timespec="minutes")}
 
     @app.get("/costs", dependencies=[Depends(require_token)])
     async def costs():
