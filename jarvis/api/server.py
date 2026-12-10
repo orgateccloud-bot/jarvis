@@ -51,7 +51,8 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     tools = registry(knowledge=knowledge)
     audit = AuditChain(settings.data_dir / "audit.jsonl")
     return Conversation(
-        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools)),
+        claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client, manifesto=manifesto(tools),
+                           assistente=settings.assistente),
         rules=RuleResponder(settings.user_name),
         ledger=ledger,
         audit=audit,
@@ -70,6 +71,19 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     )
 
 
+def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
+    """O que este JARVIS tem, lido das rotas montadas: o HUD liga cards e botões por aqui, sem código por branch."""
+    rotas = {getattr(r, "path", "") for r in app.routes}
+    tem = lambda prefixo: any(p == prefixo or p.startswith(prefixo + "/") for p in rotas)
+    return {
+        "voz": tem("/voz"),
+        "sistema": tem("/system/status"),
+        "painel": tem("/painel"),
+        "agentes": tem("/agentes"),
+        "plano": bool(getattr(settings, "plano_jarvis", "")),  # instância de aluno: o modelo vem do plano
+    }
+
+
 def create_app(settings: Settings | None = None, conversation: Conversation | None = None,
                monitor: Monitor | None = None, proactive: bool | None = None,
                hud_dir: Path = HUD_DIST, iniciar_voz: bool = True) -> FastAPI:
@@ -79,7 +93,8 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
     bus = EventBus()
     psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
-    monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name)
+    monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
+                                 assistente=settings.assistente)
     proactive = settings.proactive if proactive is None else proactive
 
     # Etapa 2: escuta por voz local. Com a flag em 0, nada disto existe (nem rota, nem processo).
@@ -143,6 +158,8 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         return {
             "status": "online",
             "versao": __version__,
+            "assistente": settings.assistente,
+            "capacidades": capacidades(app, settings),
             "modelos": [settings.model_simple, settings.model_medium, settings.model_complex, settings.model_fable],
             "hora": datetime.now().isoformat(),
         }

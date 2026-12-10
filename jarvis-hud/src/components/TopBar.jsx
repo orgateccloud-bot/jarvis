@@ -19,7 +19,8 @@ const Icon = ({ d, label }) => (
 )
 
 export default function TopBar({ phase, convMode, tier, online, muted, onToggleMute, wake, onToggleWake, voiceSupported,
-  bargeIn, onToggleBargeIn, panelsOpen, onTogglePanels, cardsMinimizados, onToggleCards, podeLimpar, onLimpar }) {
+  bargeIn, onToggleBargeIn, panelsOpen, onTogglePanels, cardsMinimizados, onToggleCards, podeLimpar, onLimpar,
+  nome, versao }) {
   const now = useClock()
   const t = TIERS[tier] || TIERS.regras
   const label = phase === 'idle' && convMode === 'wake' ? 'Aguardando “Jarvis”' : PHASE[phase] || phase
@@ -27,8 +28,8 @@ export default function TopBar({ phase, convMode, tier, online, muted, onToggleM
     <header className="topbar">
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
-        <span className="brand-name">JARVIS</span>
-        <span className="brand-sub">v4 · Claude</span>
+        <span className="brand-name">{nome}</span>
+        <span className="brand-sub">v{versao} · Claude</span>
       </div>
 
       <div className={`status glass phase-${phase}`} aria-live="polite">
