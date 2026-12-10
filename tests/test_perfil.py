@@ -112,6 +112,10 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
     assert (atual["web"], atual["tem_plano"], atual["tem_coach"]) == (
         esperado["web"], esperado["tem_plano"], esperado["tem_coach"])
     if perfil_id == "principal":  # o principal é o main de hoje: nada muda, nem as definições nem o prompt
-        assert atual["ferramentas"] == esperado["ferramentas"]
+        # abrir_app lista só os programas cujo .exe existe nesta máquina (apps.py, _entrada): o hash muda de um PC
+        # para outro (no CI não há nenhum), então dela vale só o nome, já conferido acima
+        so_aqui = {"abrir_app"}
+        assert {k: v for k, v in atual["ferramentas"].items() if k not in so_aqui} == {
+            k: v for k, v in esperado["ferramentas"].items() if k not in so_aqui}
         assert atual["system_sha256"] == esperado["system_sha256"]
         assert atual["capacidades"] == esperado["capacidades"]
