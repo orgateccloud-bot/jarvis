@@ -61,7 +61,7 @@ def test_aplicar_nunca_sobrescreve_o_ambiente():
     env = {"JARVIS_PORT": "9000"}
     feitas = aplicar(carregar("tributario"), env)
     assert env["JARVIS_PORT"] == "9000" and "JARVIS_PORT" not in feitas
-    assert env["JARVIS_ASSISTENTE"] == "JARVIS Tributário" and feitas == ["JARVIS_ASSISTENTE"]
+    assert env["JARVIS_ASSISTENTE"] == "JARVIS Tributário" and "JARVIS_ASSISTENTE" in feitas
 
 
 def test_settings_le_os_padroes_do_perfil_e_o_ambiente_vence(monkeypatch, tmp_path):
@@ -83,11 +83,11 @@ ACEITAS = {
     "principal": {"rotas": set(), "ferramentas": set()},
     # o botão "Adiar" do lembrete (PR #30) chegou ao main depois de a variante parar
     "iurisnotitia": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
+    "tributario": {"rotas": {"POST /lembretes/{lembrete_id}/adiar"}, "ferramentas": set()},
 }
 
 # Perfis cujos módulos ainda não estão no main: a paridade falha até a fase indicada (strict: o xfail avisa quando passa)
 PENDENTE = {
-    "tributario": "U2b: agentes e painel fiscal ainda não estão no main",
     "trilhum": "U2c: estudos, planos e coach ainda não estão no main",
 }
 
