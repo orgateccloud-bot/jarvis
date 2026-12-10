@@ -70,7 +70,9 @@ def test_api_nao_expoe_o_status_do_sistema(settings, tmp_path):
                      hud_dir=tmp_path / "sem_hud")
     with TestClient(app) as c:
         r = c.get("/system/status", headers={"Authorization": "Bearer token-de-teste"})
+        h = c.get("/health").json()
     assert r.status_code == 404
+    assert h["capacidades"]["sistema"] is False   # o HUD nem pede o status e esconde o card Sistema
 
 
 class BaseFalsa:

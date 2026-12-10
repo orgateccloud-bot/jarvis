@@ -1,6 +1,6 @@
-// Marca deste JARVIS: é o único arquivo do HUD que muda de um branch para outro. O projeto tem quatro: o principal
-// (main), o Tributário (jarvis-tributario), o JARVIS-TRILHUM (jarvis-trilhum) e o JARVIS-IurisNotitia
-// (jarvis-iurisnotitia). O nome vale até o /health responder; depois manda o JARVIS_ASSISTENTE da API.
+// Marca padrão do HUD. Motor único (10/12/2026): um build serve os quatro JARVIS, e o perfil de cada processo
+// (config/perfis/*.json) manda pelo /health o nome (JARVIS_ASSISTENTE), o astro (JARVIS_ASTRO) e as sugestões
+// (JARVIS_SUGESTOES). Estes valores valem até o /health responder, ou numa API sem os campos.
 export const NOME = 'JARVIS'
 
 /** Sugestões da tela vazia. */

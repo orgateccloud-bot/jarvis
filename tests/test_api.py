@@ -209,6 +209,7 @@ def test_health_informa_nome_e_capacidades(settings, fake_claude):
     cap = h["capacidades"]
     assert cap["sistema"] is True and cap["painel"] is False and cap["agentes"] is False and cap["plano"] is False
     assert cap["voz"] is settings.voz_local
+    assert h["hud"] == {"astro": "sol", "sugestoes": []}   # principal: o sol e as sugestões do próprio HUD
 
 
 def test_nome_do_assistente_vai_ao_prompt(settings, fake_claude, monkeypatch):

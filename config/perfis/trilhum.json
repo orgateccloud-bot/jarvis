@@ -6,6 +6,8 @@
     "JARVIS_PORT": "8003",
     "JARVIS_ESTUDOS": "1",
     "JARVIS_SO_TRILHUM": "1",
-    "JARVIS_REDES": "0"
+    "JARVIS_REDES": "0",
+    "JARVIS_ASTRO": "rochoso",
+    "JARVIS_SUGESTOES": "O que eu estudo hoje?|Como está o meu progresso?|Agenda da semana|O que diz a Súmula Vinculante 14?"
   }
 }

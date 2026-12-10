@@ -6,6 +6,7 @@
     "JARVIS_PORT": "8002",
     "JARVIS_PAINEL": "1",
     "JARVIS_AGENTES": "tributario",
-    "JARVIS_REDES": "0"
+    "JARVIS_REDES": "0",
+    "JARVIS_ASTRO": "nublado"
   }
 }
