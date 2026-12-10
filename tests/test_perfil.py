@@ -117,7 +117,7 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
         so_aqui = {"abrir_app"}
         assert {k: v for k, v in atual["ferramentas"].items() if k not in so_aqui} == {
             k: v for k, v in esperado["ferramentas"].items() if k not in so_aqui}
-        assert atual["system_sha256"] == esperado["system_sha256"]
+        assert atual["system_sha256_portatil"] == esperado["system_sha256_portatil"]
         assert atual["capacidades"] == esperado["capacidades"]
 
 

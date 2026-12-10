@@ -79,6 +79,7 @@
  },
  "system_inicio": "Você é o JARVIS, assistente pessoal de Senhor, rodando no PC dele.\n\nPersonalidade: objetivo, técnico e sofisticado; humor sutil e seco, estilo britânico; leal e",
  "system_sha256": "c168f0888709a8fe6eb9db69ecc0c9cfe58413eb029af662ab68300dc2ce2d06",
+ "system_sha256_portatil": "99a9f3f78ccce3ea6943afb465f2f2d391ca5a9c1aee4e67e6f4d9149c1d39c7",
  "tem_coach": false,
  "tem_plano": false,
  "tool_ctx": [
