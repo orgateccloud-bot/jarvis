@@ -54,6 +54,11 @@ class Settings(BaseModel):
     pii_salt: str = Field(default_factory=lambda: _env("JARVIS_PII_SALT", ""))
     # Redes sociais da ORGATEC (rascunhos e fila de aprovação); o perfil IurisNotitia desliga
     redes: bool = Field(default_factory=lambda: _env("JARVIS_REDES", "1") != "0")
+    # HUD do perfil, mandado no /health: astro do centro (chave de jarvis-hud/src/lib/astro.js) e as sugestões da tela
+    # vazia, separadas por "|" (vazio = as do HUD)
+    astro: str = Field(default_factory=lambda: _env("JARVIS_ASTRO", "sol"))
+    sugestoes: list[str] = Field(
+        default_factory=lambda: [s.strip() for s in _env("JARVIS_SUGESTOES", "").split("|") if s.strip()])
     # Etapa 2: escuta por voz local (microfone → "Jarvis" → Whisper → fala), sem o HUD. Desligada por padrão.
     voz_local: bool = Field(default_factory=lambda: _env("JARVIS_VOZ_LOCAL", "0") == "1")
     # Painel fiscal do HUD (card tributário e card do cliente): 1 liga rotas e coleta; o perfil tributario liga.

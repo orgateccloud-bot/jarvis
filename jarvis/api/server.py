@@ -154,7 +154,7 @@ def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
     tem = lambda prefixo: any(p == prefixo or p.startswith(prefixo + "/") for p in rotas)
     return {
         "voz": tem("/voz"),
-        "sistema": tem("/system/status"),
+        "sistema": tem("/system/status") and not getattr(settings, "so_trilhum", False),  # só Trilhum: 404
         "painel": tem("/painel"),
         "agentes": tem("/agentes"),
         "plano": bool(getattr(settings, "plano_jarvis", "")),  # instância de aluno: o modelo vem do plano
@@ -275,6 +275,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
             "assistente": settings.assistente,
             "perfil": settings.perfil,
             "capacidades": capacidades(app, settings),
+            "hud": {"astro": settings.astro, "sugestoes": settings.sugestoes},
             "modelos": [settings.model_simple, settings.model_medium, settings.model_complex, settings.model_fable],
             "hora": datetime.now().isoformat(),
         }

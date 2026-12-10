@@ -154,11 +154,11 @@ export default function App() {
 
   return (
     <>
-      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun}
+      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
-      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} />
-      <BootIgnition nome={j.perfil.nome} />
+      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro} />
+      <BootIgnition nome={j.perfil.nome} astro={j.perfil.astro} />
       <div className={`app ${sp.holo ? 'holo' : ''}`} style={{ '--tier': TIERS[uiTier].ui }}>
         <TopBar
           phase={phase} convMode={conv.mode} tier={uiTier} online={j.online}
@@ -222,7 +222,7 @@ export default function App() {
               onSend={ask} busy={j.busy} mode={mode} onMode={setMode}
               convMode={conv.mode} onToggleConversation={conv.toggle}
               voiceSupported={conv.supported.listen} showSuggestions={!j.messages.some(m => m.role === 'user')}
-              escolheModelo={!j.perfil.capacidades.plano} nome={j.perfil.nome}
+              escolheModelo={!j.perfil.capacidades.plano} nome={j.perfil.nome} sugestoes={j.perfil.sugestoes}
             />
           </main>
         </div>

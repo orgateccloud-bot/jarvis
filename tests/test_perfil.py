@@ -119,3 +119,13 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
             k: v for k, v in esperado["ferramentas"].items() if k not in so_aqui}
         assert atual["system_sha256"] == esperado["system_sha256"]
         assert atual["capacidades"] == esperado["capacidades"]
+
+
+@pytest.mark.parametrize("perfil_id,astro", [("principal", "sol"), ("tributario", "nublado"), ("trilhum", "rochoso"),
+                                            ("iurisnotitia", "gelado")])
+def test_hud_do_perfil(perfil_id, astro, monkeypatch, tmp_path):
+    """Os astros e as sugestões que eram constantes do HUD em cada branch (marca.js, astro.js) vêm do perfil."""
+    _usar_perfil(monkeypatch, perfil_id)
+    s = Settings(data_dir=tmp_path)
+    assert s.astro == astro
+    assert (s.sugestoes[0] == "O que eu estudo hoje?") if perfil_id == "trilhum" else s.sugestoes == []
