@@ -192,6 +192,18 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
         assert atual["capacidades"] == esperado["capacidades"]
 
 
+def test_capacidades_enxergam_os_routers_incluidos(monkeypatch, tmp_path):
+    """Painel e agentes entram por include_router; o /health do Tributário tem de anunciá-los ao HUD."""
+    _usar_perfil(monkeypatch, "tributario")
+    for nome, sub in (("JARVIS_PASTAS", "pasta"), ("JARVIS_ARQUIVO", "arquivo"), ("JARVIS_CONHECIMENTO", "conhecimento")):
+        (tmp_path / sub).mkdir()
+        monkeypatch.setenv(nome, str(tmp_path / sub))
+    monkeypatch.setenv("JARVIS_TOKEN", "token-de-teste")
+    monkeypatch.setenv("JARVIS_PROATIVO", "0")
+    cap = capturar(tmp_path)["capacidades"]
+    assert (cap["painel"], cap["agentes"], cap["sistema"]) == (True, True, True)
+
+
 @pytest.mark.parametrize("perfil_id,astro", [("principal", "sol"), ("tributario", "nublado"), ("trilhum", "rochoso"),
                                             ("iurisnotitia", "gelado")])
 def test_hud_do_perfil(perfil_id, astro, monkeypatch, tmp_path):

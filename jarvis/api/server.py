@@ -149,9 +149,21 @@ def _coach(settings: Settings, trilhum, plano):
     return provedor_coach(trilhum, plano.nome if plano else "")
 
 
+def caminhos(rotas, prefixo: str = ""):
+    """Caminhos de todas as rotas, descendo nos routers incluídos. Desde a FastAPI 0.16x, include_router guarda um
+    _IncludedRouter em app.routes, e as rotas dele (painel, agentes, voz, redes) só aparecem em original_router."""
+    for r in rotas:
+        interno = getattr(r, "original_router", None)
+        if interno is not None:
+            contexto = getattr(r, "include_context", None)
+            yield from caminhos(interno.routes, prefixo + getattr(contexto, "prefix", ""))
+        else:
+            yield prefixo + getattr(r, "path", "")
+
+
 def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
     """O que este JARVIS tem, lido das rotas montadas: o HUD liga cards e botões por aqui, sem código por branch."""
-    rotas = {getattr(r, "path", "") for r in app.routes}
+    rotas = set(caminhos(app.routes))
     tem = lambda prefixo: any(p == prefixo or p.startswith(prefixo + "/") for p in rotas)
     return {
         "voz": tem("/voz"),
