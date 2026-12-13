@@ -78,6 +78,30 @@ O token da API é entregue na própria página, e só quando ela é aberta por u
 Para desenvolver o HUD com recarga automática, rode `npm run dev` em `jarvis-hud` (porta 5299, com a API rodando
 à parte); nesse modo o Vite lê o token de `dados\.token`.
 
+### Os quatro JARVIS (motor único)
+
+Um só código sobe os quatro JARVIS, cada um num processo com o seu perfil (`config/perfis/<perfil>.json`):
+
+| Perfil | Atalho | Porta | Dados padrão | O que liga |
+|---|---|---|---|---|
+| `principal` | `start-jarvis.bat` | 8000 | `dados\` | PC, voz, lembretes, redes sociais |
+| `tributario` | `start-tributario.bat` | 8002 | `dados-tributario\` | agente tributário e painel fiscal |
+| `trilhum` | `start-trilhum.bat` | 8003 | `dados-trilhum\` | estudos do Trilhum, sem ler o Windows |
+| `iurisnotitia` | `start-iurisnotitia.bat` | 8004 | `dados-iurisnotitia\` | jurídico |
+
+`start-jarvis.bat <perfil>` faz o mesmo que o atalho; sem perfil, sobe o principal. Pela linha de comando:
+`.venv\Scripts\python -m jarvis --perfil tributario`.
+
+A configuração de cada processo vem, nesta ordem de precedência:
+1. variável de ambiente;
+2. `config\perfis\<perfil>.env`, só daquele perfil e fora do Git (as chaves dele e `JARVIS_DATA_DIR`, para
+   apontar a pasta de dados que ele já tem);
+3. `config\perfis\<perfil>.json`, no Git e sem segredos;
+4. o `.env` da raiz, comum aos quatro.
+
+O perfil vence o `.env` comum: assim o `JARVIS_VOZ_LOCAL=1` do principal não liga o microfone nos outros três.
+Cada perfil grava o próprio log (`logs\jarvis-<perfil>.log`); o principal mantém os nomes de sempre.
+
 ### Iniciar no logon (opcional)
 
 O script [`scripts/registrar-jarvis-logon.ps1`](scripts/registrar-jarvis-logon.ps1) cria no Agendador do
@@ -85,6 +109,9 @@ Windows a tarefa **JARVIS**:
 - roda `.venv\Scripts\pythonw.exe -m jarvis` sem janela, 30 s depois do seu logon;
 - usa o seu usuário, sem administrador, sem limite de tempo, e reinicia até 3 vezes se cair;
 - grava a saída em `logs\api-console.log`.
+
+Com `-Perfil tributario` (ou `trilhum`, `iurisnotitia`), a tarefa é a daquele JARVIS: `JARVIS-tributario`, na
+porta do perfil e com o log `logs\api-console-tributario.log`.
 
 O HUD fica em `http://127.0.0.1:8000`. Rode no PowerShell, na pasta do projeto:
 

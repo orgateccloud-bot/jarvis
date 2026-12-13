@@ -7,15 +7,13 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
-from .perfil import aplicar, carregar, perfil_ativo
+from .perfil import pasta_dados, perfil_ativo, preparar_ambiente
 
 ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
-# Motor único: o perfil deste processo (JARVIS_PERFIL) preenche os padrões que o ambiente e o .env não definiram
-aplicar(carregar(perfil_ativo()))
+# Motor único: ambiente > config/perfis/<id>.env > config/perfis/<id>.json > .env comum (ver jarvis/perfil.py)
+preparar_ambiente(ROOT)
 
 
 def _env(name: str, default: str) -> str:
@@ -33,7 +31,9 @@ class Settings(BaseModel):
     cors_origins: list[str] = Field(
         default_factory=lambda: _env("JARVIS_CORS", "http://localhost:5299,http://127.0.0.1:5299").split(",")
     )
-    data_dir: Path = Field(default_factory=lambda: Path(_env("JARVIS_DATA_DIR", str(ROOT / "dados"))))
+    # dados/ no principal e dados-<perfil>/ nos outros, salvo JARVIS_DATA_DIR (o .env do perfil aponta a pasta antiga)
+    data_dir: Path = Field(default_factory=lambda: Path(_env("JARVIS_DATA_DIR",
+                                                             str(pasta_dados(perfil_ativo(), ROOT)))))
 
     model_simple: str = Field(default_factory=lambda: _env("JARVIS_MODELO_SIMPLES", "claude-haiku-5-5"))
     model_medium: str = Field(default_factory=lambda: _env("JARVIS_MODELO_MEDIO", "claude-sonnet-5-5"))

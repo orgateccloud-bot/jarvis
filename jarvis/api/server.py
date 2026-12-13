@@ -20,6 +20,7 @@ from loguru import logger
 
 from .. import __version__
 from ..config import ROOT, Settings, get_settings
+from ..perfil import sufixo
 
 HUD_DIST = ROOT / "jarvis-hud" / "dist"
 # Só quem abre o HUD por um nome local recebe o token: um site que aponte o próprio domínio para 127.0.0.1
@@ -168,7 +169,9 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     settings = settings or get_settings()
     token = settings.api_token()
     conv = conversation or build_conversation(settings)
-    logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
+    # um arquivo por perfil: quatro processos girando o mesmo log se atropelam no Windows
+    logger.add(settings.data_dir.parent / "logs" / f"jarvis{sufixo(settings.perfil)}.log", rotation="10 MB",
+               retention="30 days")
     bus = EventBus()
     psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
     agentes = conv.tool_ctx.agentes if conv.tool_ctx else None
