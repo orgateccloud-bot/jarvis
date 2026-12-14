@@ -13,6 +13,8 @@ dependencies = [
     "psutil>=6.0",
     "send2trash>=1.8",
     "pypdf>=5",
+    # painel fiscal: raízes da Mozilla além dos do sistema (o Windows só tem os que já baixou)
+    "certifi>=2024.2.2",
     "winotify>=1.1; sys_platform == 'win32'",
 ]
 
