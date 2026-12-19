@@ -68,11 +68,13 @@ class ToolError(Exception):
 
 
 def registry(apps_json: Path | None = None, knowledge: Any = None, redes: bool = True, estudos: bool = False,
-             so_trilhum: bool = False) -> dict[str, Tool]:
+             so_trilhum: bool = False, servidor: bool = False) -> dict[str, Tool]:
     """Ferramentas deste JARVIS. A lista de programas de abrir_app vem de config/apps.json (ou de apps_json); a
     descrição de buscar_conhecimento, das áreas da base (knowledge: KnowledgeBase). Por módulo do perfil:
     redes=False tira as das redes sociais; estudos=True põe as do Trilhum (trilhum_*); so_trilhum=True deixa só o
-    Trilhum, a base jurídica, a memória e os lembretes, nada que leia ou mexa no Windows."""
+    Trilhum, a base jurídica, a memória e os lembretes, nada que leia ou mexa no Windows. servidor=True (JARVIS na
+    VM): memória, lembretes, base de conhecimento, Trilhum e redes; nada de sistema, arquivos, disco, configurações
+    ou programas, que são do PC."""
     from .apps import CATALOGO_PADRAO, app_tools, carregar_catalogo
     from .disk import DISK_TOOLS
     from .files import FILE_TOOLS
@@ -89,6 +91,9 @@ def registry(apps_json: Path | None = None, knowledge: Any = None, redes: bool =
     trilhum = TRILHUM_TOOLS if estudos or so_trilhum else []
     if so_trilhum:
         tools = [*TASK_TOOLS, *MEMORY_TOOLS, *conhecimento, *trilhum]
+        return {t.name: t for t in tools}
+    if servidor:
+        tools = [*TASK_TOOLS, *MEMORY_TOOLS, *conhecimento, *trilhum, *(REDES_TOOLS if redes else [])]
         return {t.name: t for t in tools}
     apps = app_tools(carregar_catalogo(apps_json or CATALOGO_PADRAO))
     tools = [*SYSTEM_TOOLS, *FILE_TOOLS, *TASK_TOOLS, *DISK_TOOLS, *SETTINGS_TOOLS, *MEMORY_TOOLS, *conhecimento,
