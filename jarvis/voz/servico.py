@@ -136,8 +136,9 @@ class Servico:
                         logger.info("voz: o microfone voltou a captar som")
                 if ev := self.escuta.processar(q):
                     acao = self.conversa.ouvido(ev)
-                    logger.info("voz: comando={} ação={} texto={} latência={:.2f}s whisper={:.3f}s", ev.comando.tipo,
-                                acao, texto_para_log(ev.transcricao.texto), ev.latencia_s, ev.transcricao.segundos)
+                    logger.info("voz: comando={} ação={} texto={} latência={:.2f}s whisper={:.3f}s volume={:.1f}dB "
+                                "fundo={:.1f}dB", ev.comando.tipo, acao, texto_para_log(ev.transcricao.texto),
+                                ev.latencia_s, ev.transcricao.segundos, ev.volume_db, ev.fundo_db)
         self.mic.fechar()
         self.voz.encerrar()
 

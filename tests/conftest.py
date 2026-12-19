@@ -129,11 +129,20 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_PASTAS", str(tmp_path / "pasta_permitida"))
     monkeypatch.setenv("JARVIS_ARQUIVO", str(tmp_path / "arquivo"))
     monkeypatch.setenv("JARVIS_CONHECIMENTO", str(tmp_path / "conhecimento"))
+    monkeypatch.delenv("JARVIS_AGENTE_TRIBUTARIO_API_KEY", raising=False)   # a chave real do .env não entra
     (tmp_path / "pasta_permitida").mkdir()
     (tmp_path / "arquivo").mkdir()
     s = Settings(data_dir=tmp_path / "dados", monthly_budget_usd=15.0, pii_salt="salt-teste")
     s.data_dir.mkdir(parents=True)
     return s
+
+
+@pytest.fixture
+def perfil_tributario(monkeypatch):
+    """Módulos do perfil tributario (agentes e painel fiscal), que vêm desligados no principal. Os testes desses
+    módulos usam: pytestmark = pytest.mark.usefixtures("perfil_tributario"), que roda antes do fixture settings."""
+    monkeypatch.setenv("JARVIS_AGENTES", "tributario")
+    monkeypatch.setenv("JARVIS_PAINEL", "1")
 
 
 @pytest.fixture

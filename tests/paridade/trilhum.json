@@ -1,0 +1,81 @@
+{
+ "assistente": null,
+ "capacidades": null,
+ "chaves_health": [
+  "hora",
+  "modelos",
+  "status",
+  "versao"
+ ],
+ "ferramentas": {
+  "buscar_conhecimento": "1949005f1df32cdf2093e08263d2758a4cd5e95ae409717928b88e19817dd4d1",
+  "cancelar_lembrete": "7bd99a480e6abc01f485472231f204f9862c1b8d3e816ce7dc027ce501c82cc0",
+  "criar_lembrete": "df91394b62ddd86f01c99d618c540cfaddf489b03833ecfcd10c0f334b1d18fd",
+  "custos": "5fb27f802897e141ac77187c3edd576a03021d1e8a47f0521bfd8d67188e5de7",
+  "lembretes_listar": "efc8de4ca0234f30555cc6e6f892dfd7aa5215507cb857b17a170cdae18df367",
+  "memory": "44d663e9f417107d1ce7f7bf56d57dc4a1134a9f570ea8a0f7c470913da74844",
+  "trilhum_agenda": "2efb2ec36e679fd3abce4dfad5c154b0ebb02aa9c171686a3611e195e5827835",
+  "trilhum_plano": "bfa25f078649e4656d618c08a03c9c98a1b3ff0c30c65a4a4b56f330a14d6d4c",
+  "trilhum_planos": "1465519914646cebe8d45f266fb5daeca03bc93090220eafa58202d8393bea88",
+  "trilhum_progresso": "11816fbf8bbb9b55066eccb5ecd6dd4228c86faba259eb2cd55df2fc269cf37b"
+ },
+ "rotas": [
+  "GET /audit/verify",
+  "GET /costs",
+  "GET /events",
+  "GET /health",
+  "GET /sessions/{session_id}/mensagens",
+  "GET /system/status",
+  "POST /approvals/{approval_id}",
+  "POST /chat/stream"
+ ],
+ "settings": {
+  "areas_juridicas": [
+   "juridico",
+   "oab",
+   "tributario"
+  ],
+  "assistente": "JARVIS-TRILHUM",
+  "cambio": 5.5,
+  "cors_origins": [
+   "http://localhost:5299",
+   "http://127.0.0.1:5299"
+  ],
+  "economy_threshold": 0.8,
+  "fable_pontos": 4,
+  "host": "127.0.0.1",
+  "model_complex": "claude-opus-5-5",
+  "model_fable": "claude-fable-5-2",
+  "model_medium": "claude-sonnet-5-5",
+  "model_simple": "claude-haiku-5-5",
+  "monthly_budget_usd": 15.0,
+  "plano_jarvis": "",
+  "port": 8000,
+  "proactive": false,
+  "session_idle_min": 30,
+  "so_trilhum": true,
+  "teto_fracao": 0.5,
+  "user_name": "Senhor",
+  "voz_local": false,
+  "whatsapp_avisos": false
+ },
+ "system_inicio": "Você é o JARVIS-TRILHUM, assistente jurídico de estudos de Senhor no Trilhum (Exame da OAB e concursos).\n\nPersonalidade: objetivo, preciso e encorajador; trata ",
+ "system_sha256": "de3cb23bdc7c409ec94b61d27026719aaca3da60146974baeba1f48dc70a1ef7",
+ "tem_coach": false,
+ "tem_plano": false,
+ "tool_ctx": [
+  "archive",
+  "bloqueadas",
+  "home",
+  "journal",
+  "knowledge",
+  "ledger",
+  "memory",
+  "move_roots",
+  "reminders",
+  "roots",
+  "salt",
+  "trilhum"
+ ],
+ "web": false
+}

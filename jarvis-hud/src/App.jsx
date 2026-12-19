@@ -1,21 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CosmosScene from './cosmos/CosmosScene.jsx'
-import HoloSpike from './spike/HoloSpike.jsx'
 import { SPIKE } from './spike/params.js'
 import { alvoSol } from './spike/arranjo.js'
 import './spike/spike.css'
 import TopBar from './components/TopBar.jsx'
-import { NOME } from './lib/marca.js'
 import { AvisosCard, CostCard, NeuralCard, VitalsCard } from './components/Cards.jsx'
+import { ClienteCard, TributarioCard } from './components/FiscalCards.jsx'
 import Transcript from './components/Transcript.jsx'
 import CommandDock from './components/CommandDock.jsx'
 import { BootIgnition, Caption, SunButton, Toasts } from './components/Overlays.jsx'
 import { useJarvis } from './hooks/useJarvis.js'
+import { usePainelFiscal } from './hooks/usePainelFiscal.js'
+
+// experimento do modo palco (?holo=1, só no npm run dev): fora do bundle principal
+const HoloSpike = lazy(() => import('./spike/HoloSpike.jsx'))
 import { useConversation } from './hooks/useConversation.js'
 import { useVozLocal } from './hooks/useVozLocal.js'
 import { CardsContexto, useCardsMinimizados } from './hooks/useCards.js'
 import { FASE_DO_SERVICO, avisoDaVoz, intervaloDaSilaba, silaba } from './lib/voice/servico.js'
 import { ROUTE_TO_TIER, TIERS } from './lib/tiers.js'
+import { fraseAdiado } from './lib/avisos.js'
+import { postJson } from './lib/api.js'
+
+// endereço da API, que também serve o HUD (no npm run dev a porta é a do Vite, então vale a da API principal)
+const API_ENDERECO = import.meta.env.DEV ? '127.0.0.1:8000' : window.location.host || '127.0.0.1:8000'
 
 const REST_AFTER_MS = 30000 // depois de 30 s em espera, o sol volta a ser o Sol (G2V)
 
@@ -31,7 +39,9 @@ export default function App() {
   const vozLocal = useVozLocal({ online: j.online, authOk: j.authOk })
   useEffect(() => { vozEventoRef.current = vozLocal.aoEvento }, [vozLocal.aoEvento])
   const aviso = avisoDaVoz(vozLocal.voz, vozLocal.doHud)
-  const { sendMessage, energyRef, approve, pushToast } = j
+  // painel fiscal (perfil tributario): sem a capacidade, o hook não consulta a API
+  const fiscal = usePainelFiscal({ online: j.online && j.perfil.capacidades.painel, authOk: j.authOk })
+  const { sendMessage, energyRef, approve, pushToast, marcarAviso } = j
   const [mode, setMode] = useState('auto')
   const [panelsOpen, setPanelsOpen] = useState(false)
   const cards = useCardsMinimizados()
@@ -49,10 +59,12 @@ export default function App() {
     const onKey = e => {
       if (SPIKE.holo && (e.key === 'p' || e.key === 'P') && !e.target.closest?.('input, textarea')) setPalco(v => !v)
     }
-    window.__spikePalco = v => setPalco(Boolean(v))
-    window.__spikeSet = novo => {
-      Object.assign(SPIKE, novo) // o cosmos lê SPIKE.flameAbs a cada quadro
-      setSp({ ...SPIKE })
+    if (import.meta.env.DEV) {
+      window.__spikePalco = v => setPalco(Boolean(v))
+      window.__spikeSet = novo => {
+        Object.assign(SPIKE, novo) // o cosmos lê SPIKE.flameAbs a cada quadro
+        setSp({ ...SPIKE })
+      }
     }
     window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKey)
@@ -73,6 +85,21 @@ export default function App() {
     setResting(false)
     return sendMessage(msg, { display: text, mode: mode === 'auto' ? null : mode, ...opts })
   }, [mode, sendMessage])
+
+  // Botão de um aviso (I1): "perguntar" vira um turno comum; "adiar" reagenda o lembrete na API, sem Claude.
+  const agirAviso = useCallback(async (aviso, acao) => {
+    if (acao.tipo === 'perguntar') {
+      marcarAviso(aviso.id, 'Perguntado')
+      send(acao.texto)
+      return
+    }
+    try {
+      const r = await postJson(`/lembretes/${acao.lembrete_id}/adiar`, { minutos: acao.minutos || 10 })
+      marcarAviso(aviso.id, fraseAdiado(r.quando))
+    } catch (e) {
+      pushToast(`Não consegui adiar o lembrete: ${e.message}`, 'danger')
+    }
+  }, [send, marcarAviso, pushToast])
 
   const externo = vozLocal.ativo ? { estado: vozLocal.voz.estado, comando: vozLocal.comando } : null
   const conv = useConversation({ send, approve, energyRef, busy: j.busy, externo })
@@ -104,6 +131,8 @@ export default function App() {
 
   useEffect(() => { if (voiceError) pushToast(voiceError, 'danger') }, [voiceError, pushToast])
 
+  useEffect(() => { document.title = j.perfil.nome }, [j.perfil.nome])
+
   // fase visual: a voz manda quando está falando; senão o stream; senão a escuta. A espera de aprovação aparece mesmo
   // com o serviço de voz ativo, menos enquanto ele fala a pergunta
   const faseServico = externo && FASE_DO_SERVICO[externo.estado]
@@ -125,11 +154,11 @@ export default function App() {
 
   return (
     <>
-      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun}
+      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
-      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} />
-      <BootIgnition />
+      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro} />
+      <BootIgnition nome={j.perfil.nome} astro={j.perfil.astro} />
       <div className={`app ${sp.holo ? 'holo' : ''}`} style={{ '--tier': TIERS[uiTier].ui }}>
         <TopBar
           phase={phase} convMode={conv.mode} tier={uiTier} online={j.online}
@@ -139,10 +168,11 @@ export default function App() {
           panelsOpen={panelsOpen} onTogglePanels={() => setPanelsOpen(o => !o)}
           cardsMinimizados={cards.todosMinimizados} onToggleCards={cards.alternarTodosCards}
           podeLimpar={j.messages.length > 0} onLimpar={j.limparTela}
+          nome={j.perfil.nome} versao={j.perfil.versao}
         />
         {j.online === false && (
           <div className="offline glass" role="alert">
-            <strong>Núcleo offline.</strong> A API do {NOME} não responde em {window.location.host || '127.0.0.1:8004'}.
+            <strong>Núcleo offline.</strong> A API do {j.perfil.nome} não responde em {API_ENDERECO}.
             Rode <code>start-jarvis.bat</code> (ou <code>.venv\Scripts\python -m jarvis</code>) — o HUD reconecta sozinho.
           </div>
         )}
@@ -158,19 +188,31 @@ export default function App() {
         {j.online && !j.authOk && (
           <div className="offline glass" role="alert">
             <strong>Token recusado.</strong> O HUD não tem o token da API.
-            Abra o HUD pelo endereço da API (<code>http://127.0.0.1:8004</code>), que entrega o token sozinho.
+            Abra o HUD pelo endereço da API (<code>http://{API_ENDERECO}</code>), que entrega o token sozinho.
           </div>
         )}
         <div className="stage">
           <CardsContexto.Provider value={cards}>
             <div className={`panels ${panelsOpen ? 'open' : ''}`}>
-              <aside className="side side-left" aria-label="Sistema e custos">
-                <VitalsCard vitals={j.vitals} history={j.history} />
-                <CostCard costs={j.costs} uso={j.neural?.uso} />
-              </aside>
+              {j.perfil.capacidades.painel ? (
+                <aside className="side side-left" aria-label="Tributário e cliente">
+                  <TributarioCard painel={fiscal.tributario} erro={fiscal.erro} atualizando={fiscal.atualizando}
+                    onAtualizar={fiscal.atualizarAgora} />
+                  <ClienteCard clientes={fiscal.clientes} clienteId={fiscal.clienteId} onEscolher={fiscal.escolher}
+                    cliente={fiscal.cliente} erro={fiscal.erro} />
+                </aside>
+              ) : (
+                <aside className="side side-left" aria-label="Sistema e custos">
+                  {j.perfil.capacidades.sistema && <VitalsCard vitals={j.vitals} history={j.history} />}
+                  <CostCard costs={j.costs} uso={j.neural?.uso} />
+                </aside>
+              )}
               <aside className="side side-right" aria-label="Avisos e estado neural">
-                <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} />
+                <AvisosCard avisos={j.avisos} onLimpar={j.limparAvisos} onAcao={agirAviso} ocupado={j.busy} />
                 <NeuralCard neural={j.neural} />
+                {j.perfil.capacidades.painel && j.perfil.capacidades.sistema &&
+                  <VitalsCard vitals={j.vitals} history={j.history} />}
+                {j.perfil.capacidades.painel && <CostCard costs={j.costs} uso={j.neural?.uso} />}
               </aside>
             </div>
           </CardsContexto.Provider>
@@ -180,11 +222,16 @@ export default function App() {
               onSend={ask} busy={j.busy} mode={mode} onMode={setMode}
               convMode={conv.mode} onToggleConversation={conv.toggle}
               voiceSupported={conv.supported.listen} showSuggestions={!j.messages.some(m => m.role === 'user')}
+              escolheModelo={!j.perfil.capacidades.plano} nome={j.perfil.nome} sugestoes={j.perfil.sugestoes}
             />
           </main>
         </div>
       </div>
-      {sp.holo && <HoloSpike vitals={j.vitals} history={j.history} palco={palco} view={view} />}
+      {sp.holo && (
+        <Suspense fallback={null}>
+          <HoloSpike vitals={j.vitals} history={j.history} palco={palco} view={view} />
+        </Suspense>
+      )}
       <Toasts toasts={j.toasts} onDismiss={j.dismissToast} />
     </>
   )

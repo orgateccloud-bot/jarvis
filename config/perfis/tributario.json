@@ -1,0 +1,13 @@
+{
+  "id": "tributario",
+  "descricao": "JARVIS Tributário: agente tributário e painel fiscal, sem as redes sociais da ORGATEC.",
+  "ambiente": {
+    "JARVIS_ASSISTENTE": "JARVIS Tributário",
+    "JARVIS_PORT": "8002",
+    "JARVIS_PAINEL": "1",
+    "JARVIS_AGENTES": "tributario",
+    "JARVIS_REDES": "0",
+    "JARVIS_ASTRO": "nublado",
+    "JARVIS_VOZ_LOCAL": "0"
+  }
+}

@@ -200,3 +200,34 @@ def test_fable_usa_fallback_e_web(settings, fake_claude):
     assert fable["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in fable["betas"]
     assert any(t.get("name") == "web_search" for t in fable["tools"])
     assert fable["messages"][-2]["content"] == "revise este plano"     # prefixo /fable removido
+
+
+def test_health_informa_nome_e_capacidades(settings, fake_claude):
+    client, _ = _client(settings, fake_claude)
+    h = client.get("/health").json()
+    assert h["assistente"] == settings.assistente
+    cap = h["capacidades"]
+    assert cap["sistema"] is True and cap["painel"] is False and cap["agentes"] is False and cap["plano"] is False
+    assert cap["voz"] is settings.voz_local
+    assert h["hud"] == {"astro": "sol", "sugestoes": []}   # principal: o sol e as sugestões do próprio HUD
+
+
+def test_nome_do_assistente_vai_ao_prompt(settings, fake_claude, monkeypatch):
+    monkeypatch.setenv("JARVIS_ASSISTENTE", "JARVIS Teste")
+    from jarvis.config import Settings
+
+    s = settings.model_copy(update={"assistente": Settings().assistente})
+    conv = build_conversation(s, claude_client=fake_claude)
+    assert conv.claude.system.startswith("Você é o JARVIS Teste,")
+
+
+def test_status_do_sistema_nao_bloqueia_o_laco(settings, fake_claude, monkeypatch):
+    import psutil
+
+    intervalos = []
+    monkeypatch.setattr(psutil, "cpu_percent", lambda interval=None, **kw: intervalos.append(interval) or 0.0)
+    monkeypatch.setattr(psutil, "disk_usage", lambda _: type("D", (), {"percent": 50.0})())
+    client, _ = _client(settings, fake_claude)
+    resp = client.get("/system/status", headers=AUTH)
+    assert resp.status_code == 200 and "cpu_percent" in resp.json()
+    assert intervalos and all(i is None for i in intervalos)  # interval > 0 dormiria dentro do async def

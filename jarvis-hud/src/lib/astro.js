@@ -11,8 +11,8 @@ export const ASTROS = {
   nublado: { id: 4, nome: 'Vênus', chamado: 'planeta', abertura: 'Formação planetária' },
 }
 
-/** O astro deste JARVIS: o principal (branch main) fica com o sol. */
-export const ASTRO = 'gelado' // JARVIS-IurisNotitia: Netuno
+/** Astro padrão: neste branch, o do JARVIS-IurisNotitia (Netuno). O perfil escolhe o seu pelo /health (JARVIS_ASTRO). */
+export const ASTRO = 'gelado'
 
 /** Dados do astro pela chave; chave desconhecida cai no sol. */
 export const astroDe = (chave = ASTRO) => ASTROS[chave] || ASTROS.sol

@@ -7,23 +7,27 @@ dependencies = [
     "anthropic>=2.2,<3",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
-    "pydantic>=2.9",
+    "pydantic>=2.14.1",
     "python-dotenv>=1.0",
-    "loguru>=0.7",
+    "loguru>=0.7.3",
     "psutil>=6.0",
     "send2trash>=1.8",
     "pypdf>=5",
+    # painel fiscal: raízes da Mozilla além dos do sistema (o Windows só tem os que já baixou)
+    "certifi>=2024.2.2",
     "winotify>=1.1; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
 # httpx: o TestClient do FastAPI precisa dele (o SDK da Anthropic 2.x usa o httpx2, não traz o httpx)
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "pytest-cov>=5", "ruff>=0.6", "bandit>=1.7", "httpx>=0.27"]
+dev = ["pytest>=9.2.0", "pytest-asyncio>=1.4.1", "pytest-cov>=5", "ruff>=0.6", "bandit>=1.7", "httpx>=0.27"]
 # Etapa 2, escuta por voz local (JARVIS_VOZ_LOCAL=1): pip install -e .[voz] e depois python -m jarvis.voz.baixar
 voz = ["numpy>=1.26", "onnxruntime>=1.18", "sounddevice>=0.5", "faster-whisper>=1.2", "httpx>=0.27",
        "winrt-runtime>=3; sys_platform == 'win32'",
        "winrt-Windows.Media.SpeechSynthesis; sys_platform == 'win32'",
        "winrt-Windows.Storage.Streams; sys_platform == 'win32'"]
+# Painel fiscal: ler a planilha de clientes em .xlsx (CSV e Google Sheets não precisam disto)
+painel = ["openpyxl>=3.1"]
 # Whisper na GPU NVIDIA (CUDA 12): cuBLAS e cuDNN dos wheels oficiais, carregados por jarvis/voz/cuda.py
 voz-gpu = ["nvidia-cublas-cu12==12.9.2.10", "nvidia-cudnn-cu12==9.*"]
 
@@ -34,14 +38,20 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["jarvis*"]
 
+[tool.setuptools.package-data]
+"jarvis.agentes.tributario" = ["regras/*.json"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 # o teste de fumaça real (Menu Iniciar, registro e janelas desta máquina) só roda com: pytest -m windows_real
-addopts = "-m 'not windows_real'"
+# a paridade com o MiniSaaS (precisa do Mini na máquina e do pandas) só roda com: pytest -m mini
+addopts = "-m 'not windows_real and not mini'"
 markers = [
     "windows_real: lê o Windows de verdade; fora da execução padrão",
     "voz_modelos: usa os modelos de voz baixados; pulado se faltarem (ex.: no CI)",
+    "mini: compara o núcleo fiscal com o original do MiniSaaS (d:/01_Projetos_Ativos/Mini); fora da execução padrão",
 ]
 
 [tool.ruff]

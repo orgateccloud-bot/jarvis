@@ -29,6 +29,7 @@ class Decision(BaseModel):
     effort: Literal["low", "medium", "high", "xhigh"] | None = None
     reason: str
     area: str | None = None  # área especializada detectada (tributario, oab, contabil)
+    delegar: str | None = None  # Etapa 3: o pedido é para um agente subordinado (ex.: tributario)
 
 
 class ChatRequest(BaseModel):
@@ -39,6 +40,10 @@ class ChatRequest(BaseModel):
 
 class ApprovalDecision(BaseModel):
     aprovar: bool
+
+
+class AdiarLembrete(BaseModel):
+    minutos: int = Field(default=10, ge=1, le=240)
 
 
 class StreamEvent(BaseModel):

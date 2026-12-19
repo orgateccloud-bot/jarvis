@@ -10,13 +10,26 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class Acao(BaseModel):
+    """Botão de um aviso no HUD. `perguntar` vira um turno normal com `texto` (custo só se clicado); `adiar` chama
+    POST /lembretes/{lembrete_id}/adiar com `minutos`, sem passar pelo Claude."""
+
+    rotulo: str
+    tipo: Literal["perguntar", "adiar"]
+    texto: str | None = None
+    lembrete_id: int | None = None
+    minutos: int | None = None
+
+
 class ProactiveEvent(BaseModel):
     kind: Literal["saudacao", "alerta_ram", "alerta_disco", "alerta_cpu", "orcamento", "lembrete", "info",
-                  "voz", "nova_conversa"]  # os dois últimos só existem com JARVIS_VOZ_LOCAL=1 (Etapa 2)
+                  "voz", "nova_conversa",  # estes dois só existem com JARVIS_VOZ_LOCAL=1 (Etapa 2)
+                  "agente"]                # Etapa 3: fim de tarefa fora do turno, falha, recusa, configuração
     nivel: Literal["info", "aviso", "critico"] = "info"
     titulo: str
     texto: str
     falar: bool = True
+    acoes: list[Acao] = Field(default_factory=list)
     at: datetime = Field(default_factory=datetime.now)
 
 
