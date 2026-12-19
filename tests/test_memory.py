@@ -22,8 +22,20 @@ def test_caminhos_fora_de_memories_sao_recusados(mem):
     for path in ("/memories/../segredo.txt", "/memories/../../.env", "/etc/passwd", "C:/Windows/win.ini"):
         with pytest.raises(ToolError):
             call(ctx, command="view", path=path)
+    for path in ("/memories/../fora.md", "/memoriesfora/x.md", "/etc/x.md"):
+        with pytest.raises(ToolError):
+            call(ctx, command="create", path=path, file_text="x")
+        with pytest.raises(ToolError):
+            call(ctx, command="delete", path=path)
+
+
+def test_renomear_nao_passa_por_cima_de_outro_arquivo(mem):
+    m, ctx = mem
+    for nome in ("a", "b"):
+        call(ctx, command="create", path=f"/memories/{nome}.md", file_text=f"{nome}\n")
     with pytest.raises(ToolError):
-        call(ctx, command="create", path="/memories/../fora.md", file_text="x")
+        call(ctx, command="rename", old_path="/memories/a.md", new_path="/memories/b.md")
+    assert (m.memory_root / "b.md").read_text(encoding="utf-8") == "b\n"
 
 
 def test_grava_mascarando_cpf_e_sobrescrever_guarda_a_versao_anterior(mem):
