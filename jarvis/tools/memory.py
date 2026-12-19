@@ -57,20 +57,31 @@ class JarvisMemory(BetaLocalFilesystemMemoryTool):
         self.lixeira.mkdir(exist_ok=True)
         shutil.move(str(alvo), str(self.lixeira / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{alvo.name}"))
 
+    def _caminho(self, path: str) -> Path:
+        """Arquivo real de um caminho /memories/..., recusando o que sai da pasta (links são resolvidos antes de
+        comparar). É nosso, e não o interno do SDK, porque aquele sumiu na anthropic 2.23."""
+        if path != "/memories" and not path.startswith("/memories/"):
+            raise SdkToolError(f"Path must start with /memories, got: {path}")
+        raiz = self.memory_root.resolve()
+        alvo = (raiz / path.removeprefix("/memories").lstrip("/")).resolve()
+        if not alvo.is_relative_to(raiz):
+            raise SdkToolError(f"Path {path} would escape /memories directory")
+        return alvo
+
     def _raiz(self, path: str) -> bool:
-        return self._validate_path(path) == self.memory_root.resolve()
+        return self._caminho(path) == self.memory_root.resolve()
 
     def create(self, command):
         texto = self._limpo(command.file_text)
         self._cabe(command.path, len(texto))
-        alvo = self._validate_path(command.path)
+        alvo = self._caminho(command.path)
         if alvo.is_file():  # a descrição da ferramenta diz "cria ou sobrescreve": sobrescreve guardando a anterior
             self._guardar(alvo)
         return super().create(command.model_copy(update={"file_text": texto}))
 
     def str_replace(self, command):
         novo = self._limpo(command.new_str or "")
-        alvo = self._validate_path(command.path)
+        alvo = self._caminho(command.path)
         if alvo.is_file():
             atual = alvo.stat().st_size
             self._cabe(command.path, atual - len(command.old_str) + len(novo))
@@ -78,7 +89,7 @@ class JarvisMemory(BetaLocalFilesystemMemoryTool):
 
     def insert(self, command):
         texto = self._limpo(command.insert_text)
-        alvo = self._validate_path(command.path)
+        alvo = self._caminho(command.path)
         if alvo.is_file():
             self._cabe(command.path, alvo.stat().st_size + len(texto))
         return super().insert(command.model_copy(update={"insert_text": texto}))
@@ -86,7 +97,7 @@ class JarvisMemory(BetaLocalFilesystemMemoryTool):
     def delete(self, command):
         if self._raiz(command.path):
             raise SdkToolError("Cannot delete the /memories directory itself")
-        alvo = self._validate_path(command.path)
+        alvo = self._caminho(command.path)
         if not alvo.exists():
             raise SdkToolError(f"The path {command.path} does not exist")
         self._guardar(alvo)
