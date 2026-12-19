@@ -31,8 +31,8 @@ def main() -> None:
         (ROOT / "logs").mkdir(exist_ok=True)
         sys.stdout = sys.stderr = open(ROOT / "logs" / f"api-console{sufixo(settings.perfil)}.log", "a",  # noqa: SIM115
                                        encoding="utf-8", buffering=1)
-    print(f"JARVIS ({settings.perfil}) em http://{settings.host}:{settings.port}  "
-          f"(token em {settings.data_dir / '.token'})")
+    acesso = "login com senha + TOTP em /login" if settings.servidor else f"token em {settings.data_dir / '.token'}"
+    print(f"JARVIS ({settings.perfil}) em http://{settings.host}:{settings.port}  ({acesso})")
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_level="info",
                 access_log=not sem_console)
 
