@@ -84,14 +84,23 @@ def calcular(p: ParametrosCenario) -> dict:
     icms = aliquota(p.aliquota_icms, ICMS_PADRAO, "ICMS") if p.atividade != "servicos" else 0.0
     iss = aliquota(p.aliquota_iss, ISS_PADRAO, "ISS") if p.atividade == "servicos" else 0.0
     ipi = aliquota(p.aliquota_ipi, IPI_PADRAO, "IPI") if p.atividade == "industria" else 0.0
-    ref = p.aliquota_referencia
-    if ref is None:
-        ref = c["aliquota_referencia_estimada"]
-        premissas.append(f"IBS + CBS: {_pct(ref)} (ESTIMATIVA; a alíquota de referência ainda não foi fixada).")
+    ref, part_cbs = p.aliquota_referencia, c["participacao_cbs_estimada"]
+    cbs_do_ano = f.get("cbs_fixada")
+    if cbs_do_ano is not None:   # fixada em lei: vale mais que a referência informada, que é do regime pleno
+        premissas.append(f"CBS: {_pct(cbs_do_ano)} (FIXADA: {f['cbs_fonte']}); IBS: {_pct(f['ibs_fixo'])}.")
+        if ref is not None:
+            premissas.append(f"A referência informada ({_pct(ref)}) não foi usada: a CBS de {p.ano} já está fixada.")
+    elif f["fase"] == "cbs" and ref is None:
+        cbs_do_ano = c["anos"]["2027"]["cbs_fixada"]
+        premissas.append(f"CBS: {_pct(cbs_do_ano)} (ESTIMATIVA: repete a de 2027; a de {p.ano} ainda não foi fixada); "
+                         f"IBS: {_pct(f['ibs_fixo'])}.")
     else:
-        premissas.append(f"IBS + CBS: {_pct(ref)} (informada).")
-    part_cbs = c["participacao_cbs_estimada"]
-    premissas.append(f"Divisão estimada: CBS {_pct(part_cbs, 0)} e IBS {_pct(1 - part_cbs, 0)} da referência.")
+        if ref is None:
+            ref = c["aliquota_referencia_estimada"]
+            premissas.append(f"IBS + CBS: {_pct(ref)} (ESTIMATIVA; a alíquota de referência ainda não foi fixada).")
+        else:
+            premissas.append(f"IBS + CBS: {_pct(ref)} (informada).")
+        premissas.append(f"Divisão estimada: CBS {_pct(part_cbs, 0)} e IBS {_pct(1 - part_cbs, 0)} da referência.")
 
     credito_pc = compras if p.regime == "lucro_real" else 0.0   # presumido: PIS/Cofins cumulativo, sem crédito
 
@@ -113,7 +122,7 @@ def calcular(p: ParametrosCenario) -> dict:
     if f["fase"] == "teste":
         cbs = ibs = 0.0   # 0,9% + 0,1% compensáveis com PIS/Cofins: sem efeito líquido
     elif f["fase"] == "cbs":
-        cbs, ibs = ref * part_cbs - f["ibs_fixo"], f["ibs_fixo"]
+        cbs, ibs = (cbs_do_ano if cbs_do_ano is not None else ref * part_cbs - f["ibs_fixo"]), f["ibs_fixo"]
     else:
         cbs, ibs = ref * part_cbs, ref * (1 - part_cbs) * (1 - f["icms_iss"])
     pos = tributos(f["pis_cofins"], f["ipi"], f["icms_iss"], cbs, ibs)

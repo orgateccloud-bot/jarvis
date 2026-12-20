@@ -185,5 +185,18 @@ def test_calculadora_premissas():
 
     teste = reforma.calcular(p.model_copy(update={"ano": 2026}))
     assert teste["pos_reforma"]["total"] == teste["atual"]["total"]       # ano de teste sem efeito líquido
+    # 2027: CBS fixada (10,5% da Resolução do Senado 61/2026 menos 0,1 ponto), mesmo que o pedido traga a referência do regime pleno
+    for extra in ({}, {"aliquota_referencia": 0.28}):
+        r27 = reforma.calcular(p.model_copy(update={"ano": 2027, **extra}))
+        assert (r27["pos_reforma"]["cbs"], r27["pos_reforma"]["ibs"]) == (104_000, 1_000)
+        assert r27["pos_reforma"]["pis_cofins"] == 0 and r27["aliquotas_no_ano"]["cbs"] == 0.104
+        assert any("FIXADA" in x and "61/2026" in x for x in r27["premissas"])
+        assert not any("ESTIMATIVA" in x for x in r27["premissas"])
+        assert any("não foi usada" in x for x in r27["premissas"]) is bool(extra)
+    r28 = reforma.calcular(p.model_copy(update={"ano": 2028}))            # sem resolução: repete 2027 e avisa
+    assert r28["pos_reforma"]["cbs"] == 104_000 and any("ESTIMATIVA" in x and "2028" in x for x in r28["premissas"])
+    r28i = reforma.calcular(p.model_copy(update={"ano": 2028, "aliquota_referencia": 0.28}))
+    assert r28i["pos_reforma"]["cbs"] == pytest.approx(91_400)
+
     simples = reforma.calcular(p.model_copy(update={"regime": "simples"}))
     assert simples["suportado"] is False and "Simples" in simples["motivo"]
