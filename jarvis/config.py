@@ -26,6 +26,9 @@ def var_chave_agente(agente_id: str) -> str:
 
 
 class Settings(BaseModel):
+    # local (padrão): API em 127.0.0.1 com token no HUD. servidor: numa VM atrás do Caddy, com login (senha + TOTP)
+    # e sem as ferramentas que leem ou mexem no PC (ver jarvis/api/login.py)
+    modo: str = Field(default_factory=lambda: _env("JARVIS_MODO", "local"))
     host: str = Field(default_factory=lambda: _env("JARVIS_HOST", "127.0.0.1"))
     port: int = Field(default_factory=lambda: int(_env("JARVIS_PORT", "8000")))
     cors_origins: list[str] = Field(
@@ -122,6 +125,19 @@ class Settings(BaseModel):
         """Chave da Anthropic só do agente ("" = usa a do JARVIS). Lida do ambiente na hora: não é campo, então não
         aparece no repr nem no model_dump."""
         return _env(var_chave_agente(agente_id), "")
+
+    @property
+    def servidor(self) -> bool:
+        return self.modo == "servidor"
+
+    def login_servidor(self) -> tuple[str, str]:
+        """Modo servidor: hash da senha (python -m jarvis.api.login) e segredo TOTP em base32. Lidos do ambiente na
+        hora: não são campos, então não aparecem no repr nem no model_dump."""
+        return _env("JARVIS_SENHA_HASH", ""), _env("JARVIS_TOTP_SEGREDO", "")
+
+    def proxies_confiaveis(self) -> list[str]:
+        """IPs ou redes (CIDR) do proxy reverso cujo X-Forwarded-For vale para contar tentativas de login por origem."""
+        return [p.strip() for p in _env("JARVIS_PROXIES_CONFIAVEIS", "").split(",") if p.strip()]
 
     def tool_roots(self) -> list[Path]:
         """Pastas que as ferramentas podem ler: JARVIS_PASTAS (separadas por ;) ou as pastas pessoais."""

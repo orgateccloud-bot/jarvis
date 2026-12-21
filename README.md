@@ -291,6 +291,35 @@ schtasks /Create /TN "JARVIS Conhecimento" /SC WEEKLY /D SUN /ST 07:00 /TR "\"%C
 
 Cada fonte respeita a própria `frequencia` (uma fonte mensal conferida há 10 dias fica "em dia").
 
+## Modo servidor (VM, atrás do Caddy)
+
+Com `JARVIS_MODO=servidor`, o JARVIS roda numa VM Linux (ARM64 ou x86-64) exposta na internet pelo Caddy. O que
+muda em relação ao PC:
+
+- **Login em vez de token na página.** A página nunca leva token. Quem abre o endereço vai para `/login`, entra com
+  a senha e o código de 6 dígitos de um app autenticador (TOTP) e recebe um cookie `__Host-jarvis` (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, 12 h). O token Bearer não vale nesse modo. POST só com `Origin` da própria página.
+  Cinco tentativas erradas da mesma origem, ou vinte no total, em 15 min travam o login por 15 min. Sessões ficam em
+  memória: reiniciar a API desloga todo mundo.
+- **Nada do PC.** Saem as ferramentas de sistema, arquivos, disco, configurações e programas, a rota
+  `/system/status`, a voz local e as leituras de CPU, RAM e disco. Ficam a conversa, memória, lembretes, base de
+  conhecimento, Trilhum, redes, agentes e o painel fiscal.
+- **`/health` sem sessão** responde só `{"status": "online"}`.
+
+Para gerar a senha e o segredo TOTP (o segredo vai para o app autenticador do celular):
+
+```powershell
+python -m jarvis.api.login
+```
+
+Imagem para a VM (o HUD é compilado dentro do build; dados e segredos nunca entram na imagem):
+
+```powershell
+docker buildx build --platform linux/arm64 -t jarvis-servidor:arm64 .
+```
+
+A configuração da VM está em `.env.servidor.example`. Os dados ficam no volume `/srv/jarvis`.
+
 ## Configuração
 
 Todas as opções estão comentadas em [`.env.example`](.env.example). As principais:
