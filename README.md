@@ -223,7 +223,7 @@ O JARVIS comanda agentes subordinados; o usuário comanda o JARVIS. A cadeia é 
 |---|---|---|
 | `analisar_lancamentos` | não (US$ 0) | Classifica lançamentos de um CSV (`;`, vírgula decimal) e calcula o índice heurístico de risco de autuação (5 a 99%, fórmula do MiniSaaS) com cada fator e os grupos de fracionamento. |
 | `consultar` | Opus 5.5, `low` | Responde com os trechos da base local, cita lei e artigo e compara com o pós-Reforma quando couber; fonte citada fora dos trechos é marcada. |
-| `comparar_cenarios` | Opus 5.5, `low` | A calculadora local aplica o cronograma da EC 132/2023 e da LC 214/2025 (`jarvis/agentes/tributario/regras/cronograma_reforma.json`); o Claude só comenta. A alíquota de referência (28%) é estimativa. Não cobre o Simples Nacional. |
+| `comparar_cenarios` | Opus 5.5, `low` | A calculadora local aplica o cronograma da EC 132/2023 e da LC 214/2025 (`jarvis/agentes/tributario/regras/cronograma_reforma.json`); o Claude só comenta. A CBS de 2027 é a fixada (10,4%); a referência do regime pleno (28%) é estimativa. Não cobre o Simples Nacional. |
 | `laudo` | Opus 5.5, `low` | Base normativa, cenários, probabilidade de autuação (índice calculado pelo sistema, nunca pelo modelo) e resumo executivo, salvo em `.md` em `JARVIS-Arquivo\Agentes\tributario\`. |
 
 O agente roda só no Opus (decisão do usuário): trocar o modelo para outra família é recusado, e uma configuração
@@ -296,6 +296,35 @@ schtasks /Create /TN "JARVIS Conhecimento" /SC WEEKLY /D SUN /ST 07:00 /TR "\"%C
 ```
 
 Cada fonte respeita a própria `frequencia` (uma fonte mensal conferida há 10 dias fica "em dia").
+
+## Modo servidor (VM, atrás do Caddy)
+
+Com `JARVIS_MODO=servidor`, o JARVIS roda numa VM Linux (ARM64 ou x86-64) exposta na internet pelo Caddy. O que
+muda em relação ao PC:
+
+- **Login em vez de token na página.** A página nunca leva token. Quem abre o endereço vai para `/login`, entra com
+  a senha e o código de 6 dígitos de um app autenticador (TOTP) e recebe um cookie `__Host-jarvis` (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, 12 h). O token Bearer não vale nesse modo. POST só com `Origin` da própria página.
+  Cinco tentativas erradas da mesma origem, ou vinte no total, em 15 min travam o login por 15 min. Sessões ficam em
+  memória: reiniciar a API desloga todo mundo.
+- **Nada do PC.** Saem as ferramentas de sistema, arquivos, disco, configurações e programas, a rota
+  `/system/status`, a voz local e as leituras de CPU, RAM e disco. Ficam a conversa, memória, lembretes, base de
+  conhecimento, Trilhum, redes, agentes e o painel fiscal.
+- **`/health` sem sessão** responde só `{"status": "online"}`.
+
+Para gerar a senha e o segredo TOTP (o segredo vai para o app autenticador do celular):
+
+```powershell
+python -m jarvis.api.login
+```
+
+Imagem para a VM (o HUD é compilado dentro do build; dados e segredos nunca entram na imagem):
+
+```powershell
+docker buildx build --platform linux/arm64 -t jarvis-servidor:arm64 .
+```
+
+A configuração da VM está em `.env.servidor.example`. Os dados ficam no volume `/srv/jarvis`.
 
 ## Configuração
 

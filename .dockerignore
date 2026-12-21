@@ -1,0 +1,17 @@
+# Só o código entra no contexto do build: nada de dados, segredos, ambientes locais ou documentos pessoais.
+*
+!pyproject.toml
+!README.md
+!jarvis/
+!config/apps.json
+!config/fontes_fiscais.json
+!config/clientes_fontes.json
+!config/marcos_reforma.json
+!config/perfis/*.json
+!jarvis-hud/
+jarvis-hud/node_modules/
+jarvis-hud/dist/
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*

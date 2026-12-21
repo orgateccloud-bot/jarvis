@@ -1,8 +1,9 @@
 """Memória de longo prazo: ferramenta memory_20250818 da Anthropic com back-end local em dados/memories/.
 
-O back-end em disco é o do SDK (caminhos presos a /memories, sem escapar por symlink). Aqui entram as regras do
-JARVIS: CPF/CNPJ mascarados antes de gravar, teto de tamanho por arquivo e nada apagado em definitivo — apagar ou
-sobrescrever guarda a versão anterior em .lixeira/ (oculta da listagem)."""
+O back-end em disco é o do SDK. Aqui entram as regras do JARVIS: todo caminho passa antes pela validação própria
+(_caminho: preso a /memories, sem escapar por '..' nem por link — não depende de método privado do SDK, que mudou
+entre versões), CPF/CNPJ mascarados antes de gravar, teto de tamanho por arquivo e nada apagado em definitivo —
+apagar ou sobrescrever guarda a versão anterior em .lixeira/ (oculta da listagem)."""
 
 from __future__ import annotations
 
@@ -58,18 +59,21 @@ class JarvisMemory(BetaLocalFilesystemMemoryTool):
         shutil.move(str(alvo), str(self.lixeira / f"{datetime.now():%Y%m%d-%H%M%S-%f}-{alvo.name}"))
 
     def _caminho(self, path: str) -> Path:
-        """Arquivo real de um caminho /memories/..., recusando o que sai da pasta (links são resolvidos antes de
-        comparar). É nosso, e não o interno do SDK, porque aquele sumiu na anthropic 2.23."""
+        """Caminho real em disco de /memories/...; recusa prefixo errado e o que sair da raiz ('..', absoluto, link)."""
         if path != "/memories" and not path.startswith("/memories/"):
             raise SdkToolError(f"Path must start with /memories, got: {path}")
         raiz = self.memory_root.resolve()
-        alvo = (raiz / path.removeprefix("/memories").lstrip("/")).resolve()
+        alvo = (raiz / path.removeprefix("/memories").lstrip("/")).resolve()  # resolve() segue links
         if not alvo.is_relative_to(raiz):
             raise SdkToolError(f"Path {path} would escape /memories directory")
         return alvo
 
     def _raiz(self, path: str) -> bool:
         return self._caminho(path) == self.memory_root.resolve()
+
+    def view(self, command):
+        self._caminho(command.path)
+        return super().view(command)
 
     def create(self, command):
         texto = self._limpo(command.file_text)
@@ -106,6 +110,7 @@ class JarvisMemory(BetaLocalFilesystemMemoryTool):
     def rename(self, command):
         if self._raiz(command.old_path):
             raise SdkToolError("Cannot rename the /memories directory itself")
+        self._caminho(command.new_path)
         return super().rename(command)
 
     def semear(self, nome: str) -> None:
