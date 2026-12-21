@@ -53,6 +53,15 @@ def test_link_para_fora_de_memories_e_recusado(mem, tmp_path):
     assert [p.name for p in fora.iterdir()] == ["segredo.txt"]
 
 
+def test_renomear_nao_passa_por_cima_de_outro_arquivo(mem):
+    m, ctx = mem
+    for nome in ("a", "b"):
+        call(ctx, command="create", path=f"/memories/{nome}.md", file_text=f"{nome}\n")
+    with pytest.raises(ToolError):
+        call(ctx, command="rename", old_path="/memories/a.md", new_path="/memories/b.md")
+    assert (m.memory_root / "b.md").read_text(encoding="utf-8") == "b\n"
+
+
 def test_grava_mascarando_cpf_e_sobrescrever_guarda_a_versao_anterior(mem):
     m, ctx = mem
     call(ctx, command="create", path="/memories/notas.md", file_text="cliente 123.456.789-09 prefere e-mail\n")
