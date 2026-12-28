@@ -254,7 +254,7 @@
     ],
     [
       "sim pode abrir",
-      true,
+      false,
       false
     ],
     [
@@ -304,6 +304,81 @@
     ],
     [
       "simplesmente não",
+      false,
+      true
+    ],
+    [
+      "sim, pode",
+      true,
+      false
+    ],
+    [
+      "Confirmo.",
+      true,
+      false
+    ],
+    [
+      "Claro que sim!",
+      true,
+      false
+    ],
+    [
+      "ok, por favor",
+      true,
+      false
+    ],
+    [
+      "claro que não",
+      false,
+      true
+    ],
+    [
+      "pode cancelar",
+      false,
+      true
+    ],
+    [
+      "pode não",
+      false,
+      true
+    ],
+    [
+      "ok, deixa pra lá",
+      false,
+      false
+    ],
+    [
+      "ok, cancela",
+      false,
+      true
+    ],
+    [
+      "sim ou não",
+      false,
+      true
+    ],
+    [
+      "pode ser que sim",
+      false,
+      false
+    ],
+    [
+      "claro, mas depois",
+      false,
+      false
+    ],
+    [
+      "",
+      false,
+      false
+    ],
+    [
+      "Jarvis",
+      false,
+      false
+    ],
+    [
+      "o relatório que você mandou ontem não abriu aqui",
       false,
       false
     ]

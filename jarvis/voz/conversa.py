@@ -21,7 +21,14 @@ from loguru import logger
 from jarvis.voz.cliente import ApiIndisponivel
 from jarvis.voz.comando import LIMIAR_SEM_FALA
 from jarvis.voz.eco import FiltroDeEco
-from jarvis.voz.texto import NAO, SIM, DivisorDeFrases, corrigir_termos, e_comando_de_parar, sem_acento
+from jarvis.voz.texto import (
+    DivisorDeFrases,
+    corrigir_termos,
+    e_comando_de_parar,
+    e_nao,
+    e_sim,
+    sem_acento,
+)
 
 if TYPE_CHECKING:  # a escuta puxa numpy e onnxruntime; a lógica da conversa roda sem eles (CI sem o extra [voz])
     from jarvis.voz.escuta import Evento
@@ -93,7 +100,7 @@ class Conversa:
         c = ev.comando
         if not texto:
             return "vazio"
-        resposta = bool(self.aprovacao) and bool(SIM.match(texto) or NAO.match(texto))
+        resposta = bool(self.aprovacao) and (e_sim(texto) or e_nao(texto))
         parar = c.tipo == "parar" or e_comando_de_parar(sem_acento(texto))
         if not parar and self.eco.e_eco(texto, resposta=resposta):
             return "eco"
@@ -108,7 +115,7 @@ class Conversa:
                 self._nova_conversa()
                 return "negou_e_nova_conversa"
             if resposta:
-                ok = bool(SIM.match(texto)) and not NAO.match(texto)
+                ok = e_sim(texto) and not e_nao(texto)
                 self._decidir(ok)
                 return "aprovou" if ok else "negou"
             return "ignorado"

@@ -14,6 +14,9 @@ from ..contratos import ParametrosCenario
 
 ARQUIVO = Path(__file__).resolve().parent / "regras" / "cronograma_reforma.json"
 ULTIMO_ANO = 2033
+# A comparação é sempre com o sistema de 2026, e o resultado diz isso: em 2027 PIS/Cofins já não são a regra vigente
+BASE_ANO = 2026
+BASE_NOME = f"regime de {BASE_ANO}"
 
 # Padrões quando o pedido não traz a alíquota (vão nas premissas, marcados como padrão)
 PIS_COFINS = {"lucro_presumido": 0.0365, "lucro_real": 0.0925}   # cumulativo 0,65% + 3%; não cumulativo 1,65% + 7,6%
@@ -59,7 +62,7 @@ def _brl(v: float) -> str:
 
 
 def calcular(p: ParametrosCenario) -> dict:
-    """Tributos sobre o consumo hoje × no ano pedido, com as premissas usadas."""
+    """Tributos sobre o consumo no regime de 2026 × no ano pedido, com as premissas usadas."""
     c = cronograma()
     f = fase(p.ano)
     if p.regime == "simples":
@@ -69,7 +72,9 @@ def calcular(p: ParametrosCenario) -> dict:
                 "limitacoes": LIMITACOES}
 
     fat, compras = p.faturamento_anual, p.faturamento_anual * p.compras_creditaveis_pct
-    premissas = [f"Faturamento anual de {_brl(fat)}; compras que geram crédito: {_pct(p.compras_creditaveis_pct, 0)}."]
+    premissas = [f"Faturamento anual de {_brl(fat)}; compras que geram crédito: {_pct(p.compras_creditaveis_pct, 0)}.",
+                 (f"Base de comparação: {BASE_NOME} (PIS/Cofins, ICMS, ISS e IPI integrais), não o regime da data "
+                 "do pedido.")]
 
     def aliquota(valor: float | None, padrao: float, nome: str) -> float:
         if valor is None:
@@ -118,7 +123,7 @@ def calcular(p: ParametrosCenario) -> dict:
         t["carga_pct"] = round(100 * t["total"] / fat, 2)
         return t
 
-    atual = tributos(1.0, 1.0, 1.0, 0.0, 0.0)
+    base = tributos(1.0, 1.0, 1.0, 0.0, 0.0)
     if f["fase"] == "teste":
         cbs = ibs = 0.0   # 0,9% + 0,1% compensáveis com PIS/Cofins: sem efeito líquido
     elif f["fase"] == "cbs":
@@ -131,10 +136,11 @@ def calcular(p: ParametrosCenario) -> dict:
         "ano": p.ano,
         "fase": f,
         "aliquotas_no_ano": {"cbs": round(cbs, 4), "ibs": round(ibs, 4), "icms_iss_fator": f["icms_iss"]},
-        "atual": atual,
+        "base": BASE_NOME,
+        "regime_2026": base,
         "pos_reforma": pos,
-        "diferenca": {"valor": _r(pos["total"] - atual["total"]),
-                      "pct": round(100 * (pos["total"] - atual["total"]) / atual["total"], 2) if atual["total"] else None},
+        "diferenca": {"valor": _r(pos["total"] - base["total"]),
+                      "pct": round(100 * (pos["total"] - base["total"]) / base["total"], 2) if base["total"] else None},
         "premissas": premissas,
         "limitacoes": LIMITACOES,
         "cronograma_versao": c["versao"],

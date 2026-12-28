@@ -9,12 +9,12 @@ import pytest
 from jarvis.voz.comando import classificar
 from jarvis.voz.eco import FiltroDeEco
 from jarvis.voz.texto import (
-    NAO,
-    SIM,
     DivisorDeFrases,
     corrigir_termos,
     depois_do_vocativo,
     e_comando_de_parar,
+    e_nao,
+    e_sim,
     para_fala,
 )
 
@@ -106,7 +106,7 @@ def test_paridade_divisor_de_frases(trechos, frases):
 
 @pytest.mark.parametrize(("texto", "sim", "nao"), CASOS["simNao"])
 def test_paridade_sim_nao(texto, sim, nao):
-    assert (bool(SIM.match(texto)), bool(NAO.match(texto))) == (sim, nao)
+    assert (e_sim(texto), e_nao(texto)) == (sim, nao)
 
 
 @pytest.mark.parametrize("caso", CASOS["eco"], ids=lambda c: c["ouvido"][:30])

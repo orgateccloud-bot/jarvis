@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from jarvis.perfil import pastas_de_dados
 from jarvis.tools import ToolContext, ToolError
 from jarvis.tools.files import BuscarParams, CaminhoParams, buscar_arquivos, ler_arquivo, listar_pasta
 
@@ -59,3 +60,27 @@ def test_busca_nao_devolve_segredos(ctx, padrao):
     achados = json.loads(buscar_arquivos(BuscarParams(pasta=str(ctx.roots[0]), padrao=padrao), ctx))["achados"]
     proibidos = {".env", ".env.local", "servidor.key", ".token", "notas.txt", "config"}
     assert not {a.replace("\\", "/").rsplit("/", 1)[-1] for a in achados} & proibidos
+
+
+@pytest.mark.parametrize("nome", ["tributario.env", "trilhum.env", "IURIS.ENV", "tributario.env.bak"])
+def test_env_de_perfil_e_recusado(ctx, nome):
+    perfis = ctx.roots[0] / "config" / "perfis"
+    perfis.mkdir(parents=True)
+    (perfis / nome).write_text("ANTHROPIC_API_KEY=sk-ant-falsa", encoding="utf-8")
+    (perfis / "tributario.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ToolError, match="guarda segredos"):
+        ler_arquivo(CaminhoParams(caminho=str(perfis / nome)), ctx)
+    assert nome not in str(listar_pasta(CaminhoParams(caminho=str(perfis)), ctx))
+    assert ler_arquivo(CaminhoParams(caminho=str(perfis / "tributario.json")), ctx)
+
+
+def test_dados_de_todos_os_perfis_entram_nas_bloqueadas(tmp_path):
+    perfis = tmp_path / "config" / "perfis"
+    perfis.mkdir(parents=True)
+    fora = tmp_path / "antiga" / "dados"
+    for p in ("principal", "tributario", "trilhum"):
+        (perfis / f"{p}.json").write_text("{}", encoding="utf-8")
+    (perfis / "tributario.env").write_text(f"JARVIS_DATA_DIR={fora.as_posix()}", encoding="utf-8")
+    (tmp_path / "dados-antigo").mkdir()
+    assert set(pastas_de_dados(tmp_path, perfis)) == {
+        tmp_path / "dados", tmp_path / "dados-tributario", tmp_path / "dados-trilhum", tmp_path / "dados-antigo", fora}

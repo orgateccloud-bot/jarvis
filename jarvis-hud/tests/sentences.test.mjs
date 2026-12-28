@@ -1,7 +1,7 @@
 // Testes do divisor de frases (voz em streaming) e dos gatilhos de voz. Rode: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { NO, YES, afterWakeWord, createSentenceSplitter, isStopCommand, paraFala } from '../src/lib/voice/sentences.js'
+import { afterWakeWord, createSentenceSplitter, isNo, isStopCommand, isYes, paraFala } from '../src/lib/voice/sentences.js'
 
 function run(chunks) {
   const out = []
@@ -48,7 +48,7 @@ test('palavra de ativação e respostas sim/não', () => {
   assert.equal(afterWakeWord('ok jarvis'), '')
   assert.equal(afterWakeWord('olá mundo'), null)
   assert.ok(isStopCommand('Jarvis, pare') && !isStopCommand('Jarvis para'))
-  assert.ok(YES.test('sim pode abrir') && NO.test('não, cancela') && !YES.test('não'))
+  assert.ok(isYes('sim, pode') && isNo('não, cancela') && !isYes('não'))
 })
 
 test('sentences: "Caminho: C:\\a\\b\\c.txt; veja." sai em uma frase limpa', () => {

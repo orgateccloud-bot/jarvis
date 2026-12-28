@@ -62,7 +62,7 @@ def resumo_para_jarvis(r: ResultadoTarefa) -> str:
                 "grupos_fracionamento": len(s["grupos_fracionamento"]), "periodo": s["periodo"]}
     elif r.tarefa == "comparar_cenarios" and s:
         c = s["calculo"]
-        out["calculo"] = ({"ano": c["ano"], "atual": c["atual"], "pos_reforma": c["pos_reforma"],
+        out["calculo"] = ({"ano": c["ano"], "base": c["base"], "regime_2026": c["regime_2026"], "pos_reforma": c["pos_reforma"],
                            "diferenca": c["diferenca"], "premissas": c["premissas"]}
                           if c["suportado"] else {"suportado": False, "motivo": c["motivo"]})
         out |= {"analise": _corte(s["analise"], 1500), "riscos": s["riscos"][:4], "oportunidades": s["oportunidades"][:4]}

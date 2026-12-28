@@ -22,7 +22,7 @@ from loguru import logger
 
 from .. import __version__
 from ..config import ROOT, Settings, get_settings
-from ..perfil import sufixo
+from ..perfil import pastas_de_dados, sufixo
 
 HUD_DIST = ROOT / "jarvis-hud" / "dist"
 # Só quem abre o HUD por um nome local recebe o token: um site que aponte o próprio domínio para 127.0.0.1
@@ -135,7 +135,7 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
             memory=memory, knowledge=knowledge, agentes=agentes, trilhum=trilhum,
             redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
-            bloqueadas=[settings.data_dir],
+            bloqueadas=[settings.data_dir, *pastas_de_dados(ROOT)],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
         plano=plano,
@@ -143,6 +143,24 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         web=web,
         contexto=nota_sem_sistema if sem_sistema else telemetry_note,
     )
+
+
+class SemMoldura:
+    """Nenhum site pode pôr o HUD ou o login dentro de um iframe e induzir o clique em "Aprovar".
+    ASGI puro: só acrescenta cabeçalhos e não toca no streaming do chat."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def enviar(mensagem):
+            if mensagem["type"] == "http.response.start":
+                mensagem = {**mensagem, "headers": [*mensagem.get("headers", []),
+                                                    (b"content-security-policy", b"frame-ancestors 'none'"),
+                                                    (b"x-frame-options", b"DENY")]}
+            await send(mensagem)
+
+        await self.app(scope, receive, enviar if scope["type"] == "http" else send)
 
 
 AVISO_SERVIDOR = "Não leio o PC daqui, {nome}: este JARVIS roda no servidor. O do PC cuida do Windows."
@@ -270,6 +288,7 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(SemMoldura)
 
     def logado(request: Request) -> bool:
         return portaria is not None and portaria.valida(request.cookies.get(COOKIE))
