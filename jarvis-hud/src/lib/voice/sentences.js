@@ -1,6 +1,7 @@
 // Corta o texto que chega em streaming em frases faláveis, para a voz começar antes da resposta terminar.
 // Pula blocos de código e tabelas; remove marcações de markdown; junta frases curtas e quebra as longas.
 // Corta só em . ! ? … e quebra de linha: ":" e ";" no meio da frase picotavam a voz em utterances curtos.
+import { tokens } from './echo.js'
 
 const MIN_CHARS = 80
 const MAX_CHARS = 220
@@ -114,8 +115,27 @@ export function isStopCommand(text) {
   return !!t && t.split(/\s+/).length <= 3 && STOP_COMMAND.test(t)
 }
 export const WAKE_WORD = /\bjarvis\b/i
-export const YES = /^\s*(sim|pode|pode sim|confirmo|confirma|autorizo|aprovado|aprovo|ok|claro|manda)\b/i
-export const NO = /^\s*(n[aã]o|cancela|cancelar|negado|nega|nem pensar)\b/i
+
+// Respostas a uma confirmação (mesma regra de jarvis/voz/texto.py). Aprovar exige a frase inteira igual a uma destas,
+// fora "Jarvis" e "por favor": "claro que não" e "pode cancelar" também começam por palavras de sim.
+const YES_PHRASES = new Set(['sim', 'pode', 'pode sim', 'sim pode', 'confirmo', 'confirma', 'sim confirmo', 'sim confirma',
+  'autorizo', 'sim autorizo', 'aprovado', 'aprovo', 'sim aprovo', 'ok', 'claro', 'claro que sim', 'manda'])
+const NO_WORDS = new Set(['nao', 'cancela', 'cancelar', 'cancele', 'negado', 'nega', 'negar'])
+const NO_MAX_WORDS = 6  // frase longa com um "não" no meio é conversa, salvo se já começar negando
+
+function answerWords(text) {
+  const w = tokens(text || '').filter(t => t !== 'jarvis')
+  return w.slice(-2).join(' ') === 'por favor' ? w.slice(0, -2) : w
+}
+export function isYes(text) {
+  return YES_PHRASES.has(answerWords(text).join(' '))
+}
+export function isNo(text) {
+  const w = answerWords(text)
+  if (!w.length) return false
+  if (NO_WORDS.has(w[0]) || w.slice(0, 2).join(' ') === 'nem pensar') return true
+  return w.length <= NO_MAX_WORDS && w.some(t => NO_WORDS.has(t))
+}
 
 /** Remove a palavra de ativação e devolve o pedido que veio junto ("Jarvis, que horas são?"). */
 export function afterWakeWord(text) {

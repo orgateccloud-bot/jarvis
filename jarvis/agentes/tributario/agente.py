@@ -50,7 +50,7 @@ class AgenteTributario(Agente):
                      "pós-Reforma quando couber (usa o Claude).",
         "analisar_lancamentos": "Classifica lançamentos (CSV ou lista) e calcula o índice de risco de autuação com "
                                 "cada fator e os grupos de fracionamento (local, sem custo).",
-        "comparar_cenarios": "Calcula os tributos sobre consumo hoje e com IBS/CBS no ano pedido (calculadora "
+        "comparar_cenarios": "Calcula os tributos sobre consumo no regime de 2026 e com IBS/CBS no ano pedido (calculadora "
                              "local) e comenta riscos e oportunidades (usa o Claude).",
         "calcular_anterioridade": "Data a partir da qual a lei ou MP que cria, aumenta, reduz ou muda o prazo de um "
                                   "tributo vale (anterioridade anual e noventena, com as exceções da CF), com "
@@ -194,17 +194,17 @@ class AgenteTributario(Agente):
     def _resumo_calculo(calc: dict) -> str:
         if not calc["suportado"]:
             return f"Cenário {calc['ano']}: Simples Nacional fora da calculadora; só análise qualitativa."
-        a, p, d = calc["atual"], calc["pos_reforma"], calc["diferenca"]
-        return (f"Cenário {calc['ano']}: carga sobre consumo de {_num(a['carga_pct'], 2)}% hoje para "
+        a, p, d = calc["regime_2026"], calc["pos_reforma"], calc["diferenca"]
+        return (f"Cenário {calc['ano']}: carga sobre consumo de {_num(a['carga_pct'], 2)}% no {calc['base']} para "
                 f"{_num(p['carga_pct'], 2)}% (diferença de R$ {_brl(d['valor'])} no ano).")
 
     @staticmethod
     def _voz_calculo(calc: dict) -> str:
         if not calc["suportado"]:
             return "A calculadora não cobre o Simples Nacional; o agente fez só a análise qualitativa."
-        a, p = calc["atual"]["carga_pct"], calc["pos_reforma"]["carga_pct"]
-        return (f"Em {calc['ano']}, a carga sobre o consumo vai de {_num(a)} para {_num(p)} por cento do "
-                "faturamento, pela calculadora local.")
+        a, p = calc["regime_2026"]["carga_pct"], calc["pos_reforma"]["carga_pct"]
+        return (f"Em {calc['ano']}, a carga sobre o consumo é de {_num(p)} por cento do faturamento, contra "
+                f"{_num(a)} no {calc['base']}, pela calculadora local.")
 
     @staticmethod
     def _resumo_anterioridade(c: dict) -> str:
@@ -245,11 +245,11 @@ class AgenteTributario(Agente):
                   "## 1. Relatório jurídico/fiscal e base normativa", "", texto["parte1_base_normativa"], "",
                   "## 2. Cenários futuros (ganhos × riscos)", ""]
         if calc and calc["suportado"]:
-            a, p = calc["atual"], calc["pos_reforma"]
-            linhas += ["| Tributo | Hoje (R$) | " + f"{calc['ano']} (R$) |", "|---|---:|---:|"]
+            a, p = calc["regime_2026"], calc["pos_reforma"]
+            linhas += [f"| Tributo | {calc['base'].capitalize()} (R$) | " + f"{calc['ano']} (R$) |", "|---|---:|---:|"]
             linhas += [f"| {k} | {_brl(a[k])} | {_brl(p[k])} |"
                        for k in ("pis_cofins", "icms", "iss", "ipi", "cbs", "ibs", "total")]
-            carga = (f"Carga: {_num(a['carga_pct'], 2)}% hoje → {_num(p['carga_pct'], 2)}% em {calc['ano']} "
+            carga = (f"Carga: {_num(a['carga_pct'], 2)}% no {calc['base']} → {_num(p['carga_pct'], 2)}% em {calc['ano']} "
                      "(calculadora local).")
             linhas += ["", carga, "", "Premissas: " + " ".join(calc["premissas"]), ""]
         linhas += [texto["parte2_cenarios"], "", "## 3. Probabilidade de autuação (índice calculado pelo sistema)",

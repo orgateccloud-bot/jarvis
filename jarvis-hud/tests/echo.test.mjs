@@ -59,7 +59,8 @@ test('confirmação: o "sim" do usuário passa; o eco de "Confirma… Diga sim o
   const ctx = { mode: 'active', speaking: false, busy: false, pendingApproval: true, isEcho: echo.isEcho }
   assert.deepEqual(routeHeard('sim', true, ctx), { action: 'approve', ok: true })
   assert.deepEqual(routeHeard('não', true, ctx), { action: 'approve', ok: false })
-  assert.deepEqual(routeHeard('sim, pode abrir o Chrome', true, ctx), { action: 'approve', ok: true })
+  assert.deepEqual(routeHeard('Sim, pode.', true, ctx), { action: 'approve', ok: true })
+  assert.notEqual(routeHeard('sim, pode abrir o Chrome', true, ctx).action, 'approve')  // só a frase exata aprova
   assert.equal(routeHeard('confirma abrir o chrome', true, ctx).action, 'ignore')
   assert.equal(routeHeard('sim ou não', true, ctx).action, 'ignore')
 })

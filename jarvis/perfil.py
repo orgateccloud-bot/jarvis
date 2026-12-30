@@ -83,6 +83,17 @@ def pasta_dados(perfil_id: str, raiz: Path) -> Path:
     return raiz / "dados" if perfil_id == PADRAO else raiz / f"dados-{perfil_id}"
 
 
+def pastas_de_dados(raiz: Path, pasta: Path = PERFIS_DIR) -> list[Path]:
+    """As pastas de dados de todos os perfis: dados*/ na raiz e o JARVIS_DATA_DIR do .env de cada um. Um perfil não lê
+    o banco, o token nem as conversas dos outros."""
+    achadas = {pasta_dados(PADRAO, raiz), *(p for p in raiz.glob("dados-*") if p.is_dir())}
+    for perfil_id in listar(pasta):
+        achadas.add(pasta_dados(perfil_id, raiz))
+        if propria := dotenv_values(arquivo_env(perfil_id, pasta)).get("JARVIS_DATA_DIR"):
+            achadas.add(Path(propria) if Path(propria).is_absolute() else raiz / propria)
+    return sorted(achadas)
+
+
 def sufixo(perfil_id: str) -> str:
     """Sufixo dos arquivos de log: nenhum no principal (os nomes de hoje), -<id> nos outros."""
     return "" if perfil_id == PADRAO else f"-{perfil_id}"

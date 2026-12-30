@@ -130,7 +130,7 @@ async def test_valores_do_cenario_vem_do_codigo(montar):
     r = await orq.comandar("tributario", PedidoTarefa(tarefa="comparar_cenarios", cenario=p), "usuario_api")
     assert r.saida["calculo"] == json.loads(json.dumps(reforma.calcular(p), default=str))
     assert r.saida["analise"] == "A carga sobe para 99%."            # o comentário do modelo fica separado
-    assert "8,65% hoje para 28,00%" in r.resumo and "99" not in r.resumo and "99" not in r.resumo_voz
+    assert "8,65% no regime de 2026 para 28,00%" in r.resumo and "99" not in r.resumo and "99" not in r.resumo_voz
     assert '"total": 280000.0' in _enviado(fake) and fake.calls[0]["output_config"]["effort"] == "low"
 
 

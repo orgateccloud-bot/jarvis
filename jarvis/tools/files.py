@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -21,9 +22,12 @@ NOMES_SENSIVEIS = {".token", ".pii_salt", ".netrc", ".npmrc", ".pypirc", ".git-c
                    "credentials.json", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"}
 EXTENSOES_SENSIVEIS = {".pem", ".key", ".p12", ".pfx", ".kdbx", ".ppk"}
 
+ENV = re.compile(r"\.env(\.|$)")   # .env, .env.local, tributario.env, tributario.env.bak
+MODELOS_ENV = (".example", ".sample", ".template")
+
 
 def sensivel(caminho: Path, ctx: ToolContext) -> bool:
-    """True para .env*, chaves, credenciais, pastas como .git/.ssh e as pastas bloqueadas do contexto (dados/).
+    """True para .env* e *.env, chaves, credenciais, pastas como .git/.ssh e as pastas bloqueadas do contexto (dados/).
     .env.example e afins são modelos sem valores e continuam legíveis."""
     alvo = caminho.resolve()
     if any(alvo.is_relative_to(b.resolve()) for b in ctx.bloqueadas):
@@ -31,7 +35,7 @@ def sensivel(caminho: Path, ctx: ToolContext) -> bool:
     if any(parte.lower() in PASTAS_SENSIVEIS for parte in alvo.parts):
         return True
     nome = alvo.name.lower()
-    if nome == ".env" or (nome.startswith(".env.") and not nome.endswith((".example", ".sample", ".template"))):
+    if ENV.search(nome) and not nome.endswith(MODELOS_ENV):
         return True
     return nome in NOMES_SENSIVEIS or nome.startswith(("id_rsa", "id_ed25519")) or alvo.suffix.lower() in EXTENSOES_SENSIVEIS
 

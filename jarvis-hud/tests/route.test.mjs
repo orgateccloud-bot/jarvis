@@ -32,6 +32,9 @@ test('ouvindo: pergunta final vai para ask(), parcial vira legenda, "pare" sozin
 test('aprovação e palavra de ativação', () => {
   assert.deepEqual(routeHeard('sim, pode', true, { ...ouvindo, pendingApproval: true }), { action: 'approve', ok: true })
   assert.deepEqual(routeHeard('não', true, { ...ouvindo, pendingApproval: true }), { action: 'approve', ok: false })
+  for (const t of ['claro que não', 'pode cancelar', 'pode não'])
+    assert.deepEqual(routeHeard(t, true, { ...ouvindo, pendingApproval: true }), { action: 'approve', ok: false }, t)
+  assert.notEqual(routeHeard('ok, deixa pra lá', true, { ...ouvindo, pendingApproval: true }).action, 'approve')
   const wake = { ...ouvindo, mode: 'wake' }
   assert.deepEqual(routeHeard('Jarvis, que horas são?', true, wake), { action: 'wake', ask: 'que horas são?' })
   assert.deepEqual(routeHeard('Jarvis', true, wake), { action: 'wake', greet: true })

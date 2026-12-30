@@ -60,3 +60,9 @@ def test_sem_build_a_api_sobe_normalmente(settings, tmp_path):
     c = _client(settings, tmp_path / "sem-dist")
     assert c.get("/health").status_code == 200
     assert c.get("/").status_code == 404
+
+
+@pytest.mark.parametrize("rota", ["/", "/health", "/assets/app.js", "/nao-existe"])
+def test_nenhuma_resposta_pode_ser_emoldurada(settings, dist, rota):
+    r = _client(settings, dist).get(rota)
+    assert r.headers["content-security-policy"] == "frame-ancestors 'none'" and r.headers["x-frame-options"] == "DENY"

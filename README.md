@@ -179,7 +179,7 @@ conexões para `127.0.0.1`. O `[voz-gpu]` traz o cuBLAS e o cuDNN da NVIDIA (cer
 | Ativação | Toda fala curta (até 8 s) vai ao Whisper `small` na GPU (`int8_float16`, cerca de 0,35 s). Ela só vale se começar por "Jarvis" ou por "Ok", "Ei" ou "Oi" seguido de "Jarvis". |
 | Comando | "Jarvis, X" pergunta X; "Jarvis" sozinho responde "Pois não?" e deixa a conversa aberta por 12 s, sem precisar repetir o nome; "Ok, Jarvis" sozinho arquiva a conversa e começa outra ("Nova conversa."); "Jarvis, pare" interrompe. |
 | Resposta | A mesma pergunta do HUD (`/chat/stream`, sessão `hud`), falada frase a frase com a mesma voz do HUD: "Microsoft Daniel", rate 1.05, pitch 0.92. |
-| Confirmação | "Confirma: ...? Diga sim ou não." e a resposta por voz. "Ok, Jarvis" com uma confirmação pendente nega e nunca aprova. |
+| Confirmação | "Confirma: ...? Diga sim ou não." e a resposta por voz. Só a frase exata aprova ("sim", "pode", "confirmo"...); frase curta com "não" ou "cancela" nega, e o resto fica pendente. "Ok, Jarvis" com uma confirmação pendente nega e nunca aprova. |
 | Half-duplex | O microfone fica mudo enquanto o JARVIS fala e por mais 1,5 s. Com fone, `JARVIS_VOZ_INTERROMPER=1` mantém o microfone aberto para "Jarvis, pare" interromper. |
 
 **Com o HUD aberto:** o serviço continua sendo o dono do microfone e do alto-falante. O HUD não ouve nem fala:
