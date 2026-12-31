@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { perfilDe, PERFIL_INICIAL } from '../src/lib/perfil.js'
+import { ASTRO } from '../src/lib/astro.js'
 import { NOME, SUGESTOES } from '../src/lib/marca.js'
 
 test('sem /health: nome da marca e tudo à mostra', () => {
@@ -35,9 +36,9 @@ test('astro e sugestões vêm do perfil (campo hud do /health)', () => {
 })
 
 test('sem o campo hud, ou com astro desconhecido, fica o padrão', () => {
-  assert.equal(PERFIL_INICIAL.astro, 'sol')
+  assert.equal(PERFIL_INICIAL.astro, ASTRO)
   assert.deepEqual(PERFIL_INICIAL.sugestoes, SUGESTOES)
   const p = perfilDe({ hud: { astro: 'pulsar', sugestoes: [] } })
-  assert.equal(p.astro, 'sol')
+  assert.equal(p.astro, ASTRO)
   assert.deepEqual(p.sugestoes, SUGESTOES)
 })

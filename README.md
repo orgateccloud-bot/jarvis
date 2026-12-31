@@ -1,5 +1,11 @@
 # J.A.R.V.I.S. 4.0
 
+> **Este é o branch do JARVIS-IurisNotitia** (`jarvis-iurisnotitia`), voltado ao conhecimento jurídico: a biblioteca
+> de leis, súmulas e precedentes da base de conhecimento (`jarvis/conhecimento/`, catálogos em
+> `D:\JARVIS-Conhecimento\_catalogo`). O código é o motor único do `main`, em que o IurisNotitia é o perfil
+> `config/perfis/iurisnotitia.json` (porta **8004**, sem a voz local). Só muda o padrão: aqui o `start-jarvis.bat`
+> sem argumento sobe esse perfil, e o HUD já abre com o nome e o astro dele. No `main`, use `start-iurisnotitia.bat`.
+
 Assistente pessoal para Windows, conversacional e proativo, que roda no próprio PC e usa **só modelos Claude**
 (Anthropic). Conversa por texto ou voz num HUD cinematográfico, executa ações reais no computador sempre com
 aprovação humana, lembra do usuário entre conversas e responde perguntas jurídicas e fiscais citando lei e artigo

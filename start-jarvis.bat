@@ -1,12 +1,13 @@
 @echo off
 setlocal
-rem Motor unico: start-jarvis.bat [perfil]  (principal, tributario, trilhum ou iurisnotitia; sem nada, principal)
+rem Motor unico: start-jarvis.bat [perfil]  (principal, tributario, trilhum ou iurisnotitia; neste branch, sem
+rem nada, iurisnotitia)
 rem Cada perfil e um processo com porta, dados e log proprios (config\perfis\<perfil>.json e <perfil>.env).
 rem Roda a partir da pasta deste script, onde quer que o projeto esteja.
 cd /d "%~dp0"
 
 set "PERFIL=%~1"
-if "%PERFIL%"=="" set "PERFIL=principal"
+if "%PERFIL%"=="" set "PERFIL=iurisnotitia"
 if not exist "config\perfis\%PERFIL%.json" (
   echo Perfil "%PERFIL%" nao existe. Perfis em config\perfis:
   dir /b "config\perfis\*.json"
