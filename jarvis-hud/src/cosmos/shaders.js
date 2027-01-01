@@ -5,8 +5,12 @@
 export const VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`
 
-/** Fragment shader do astro `id` (0 = sol). O #version tem de ser a primeira linha; o #define vem logo depois. */
-export const fragDoAstro = (id = 0) => `#version 300 es\n#define ASTRO ${id}\n${CORPO}`
+/**
+ * Fragment shader do astro `id` (0 = sol). O #version tem de ser a primeira linha; os #define vêm logo depois.
+ * `linhas` compila as linhas de luz em órbita (prévia); sem elas, o código nem entra no shader.
+ */
+export const fragDoAstro = (id = 0, linhas = false) =>
+  `#version 300 es\n#define ASTRO ${id}\n#define LINHAS ${linhas ? 1 : 0}\n${CORPO}`
 
 const CORPO = `
 precision highp float;
@@ -344,6 +348,49 @@ vec3 voiceWave(vec2 g){
   return mix(vec3(1.0, 0.5, 0.15), vec3(1.0, 0.95, 0.85), core) * (core * 1.3 + glow) * uWave;
 }
 
+#if LINHAS == 1
+// ── 5. linhas de luz em órbita do astro (prévia; desligadas no HUD) ──
+// Cada linha é uma elipse ondulada, calculada sem atan para não ter emenda. A distância é F / |grad F|.
+const int N_LINHAS = 5;
+vec3 linhasDeLuz(vec2 g, float occl){
+  float R = max(uSunR * smoothstep(0.25, 0.85, uBoot), 1e-4);
+  vec2 sv = g / R;
+  float sr = length(sv);
+  if (sr < 0.5 || sr > 4.2) return vec3(0.0);            // fora da faixa das órbitas nada é calculado
+  float forca = 0.34 + 0.22 * uListen + 0.3 * uThink + 0.25 * uSpeak + 0.6 * uEnergy;
+  float fino = max(0.0011, 0.9 / uRes.y);                // nunca mais fina que um pixel: não serrilha
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < N_LINHAS; i++){
+    float fi = float(i);
+    float sentido = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
+    float achat = 0.62 + 0.07 * fi;                      // elipse: cada órbita com uma inclinação
+    vec2 q = rot(fi * 1.27 + sentido * (uTime * 0.035 + uSpin * 0.5)) * sv;
+    vec2 v = vec2(q.x, q.y / achat);
+    float r = max(length(v), 1e-3);
+    vec2 e = v / r;                                      // (cos a, sin a)
+    vec2 e2 = vec2(e.x * e.x - e.y * e.y, 2.0 * e.x * e.y);              // 2a
+    vec2 e3 = vec2(e2.x * e.x - e2.y * e.y, e2.y * e.x + e2.x * e.y);    // 3a
+    float f2 = uTime * 0.21 + fi * 2.1, f3 = uTime * -0.16 + fi * 3.7;
+    vec2 p2 = vec2(cos(f2), sin(f2)), p3 = vec2(cos(f3), sin(f3));
+    float amp = 0.13 + 0.10 * uEnergy;                   // a fala ondula as linhas
+    float alvo = 1.95 + 0.27 * fi + amp * (dot(e2, p2) + 0.6 * dot(e3, p3));
+    float da = amp * (2.0 * (e2.x * p2.y - e2.y * p2.x) + 1.8 * (e3.x * p3.y - e3.y * p3.x));
+    vec2 grad = e - vec2(-e.y, e.x) * da / r;
+    grad.y /= achat;
+    float d = abs(r - alvo) / max(length(grad), 0.2) * R;
+    // trecho claro que percorre a órbita
+    float fase = uTime * 0.3 * sentido + fi * 1.9;
+    float luz = 0.22 + 0.78 * pow(0.5 + 0.5 * dot(e, vec2(cos(fase), sin(fase))), 3.0);
+    vec3 cor = i == 2 ? uTint : mix(vec3(0.16, 0.36, 1.0), vec3(0.06, 0.62, 0.95), fract(fi * 0.37));
+    float nucleo = exp(-d * d / (fino * fino));
+    float halo = exp(-d * 130.0) * 0.2;
+    float atras = q.y > 0.0 ? 1.0 - occl : 1.0;          // metade de trás some atrás do astro
+    c += (mix(cor, vec3(0.85, 0.93, 1.0), 0.45 * nucleo * luz) * nucleo + cor * halo) * luz * atras;
+  }
+  return c * forca * 1.5;
+}
+#endif
+
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
 void main(){
@@ -359,6 +406,9 @@ void main(){
   vec3 astro = planetColor(g, occl);
 #endif
   col = mix(col, astro, occl) + astro * (1.0 - occl);
+#if LINHAS == 1
+  col += linhasDeLuz(g, occl);
+#endif
   col += voiceWave(g);
 
 #if ASTRO == 0

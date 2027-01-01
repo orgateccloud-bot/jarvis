@@ -33,3 +33,8 @@ test('o shader tem o sol e um bloco para cada planeta', () => {
   assert.match(frag, /#elif ASTRO == 3\b/)
   assert.deepEqual(Object.values(ASTROS).map(a => a.id).sort(), [0, 1, 2, 3, 4])
 })
+
+test('as linhas de luz ficam desligadas por padrão e só entram quando pedidas', () => {
+  assert.equal(fragDoAstro(0).split('\n')[2], '#define LINHAS 0')
+  assert.equal(fragDoAstro(0, true).split('\n')[2], '#define LINHAS 1')
+})
