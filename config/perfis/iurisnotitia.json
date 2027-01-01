@@ -5,6 +5,7 @@
     "JARVIS_ASSISTENTE": "JARVIS-IurisNotitia",
     "JARVIS_PORT": "8004",
     "JARVIS_REDES": "0",
-    "JARVIS_ASTRO": "gelado"
+    "JARVIS_ASTRO": "gelado",
+    "JARVIS_VOZ_LOCAL": "0"
   }
 }

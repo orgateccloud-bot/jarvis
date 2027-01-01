@@ -78,6 +78,30 @@ O token da API é entregue na própria página, e só quando ela é aberta por u
 Para desenvolver o HUD com recarga automática, rode `npm run dev` em `jarvis-hud` (porta 5299, com a API rodando
 à parte); nesse modo o Vite lê o token de `dados\.token`.
 
+### Os quatro JARVIS (motor único)
+
+Um só código sobe os quatro JARVIS, cada um num processo com o seu perfil (`config/perfis/<perfil>.json`):
+
+| Perfil | Atalho | Porta | Dados padrão | O que liga |
+|---|---|---|---|---|
+| `principal` | `start-jarvis.bat` | 8000 | `dados\` | PC, voz, lembretes, redes sociais |
+| `tributario` | `start-tributario.bat` | 8002 | `dados-tributario\` | agente tributário e painel fiscal |
+| `trilhum` | `start-trilhum.bat` | 8003 | `dados-trilhum\` | estudos do Trilhum, sem ler o Windows |
+| `iurisnotitia` | `start-iurisnotitia.bat` | 8004 | `dados-iurisnotitia\` | jurídico |
+
+`start-jarvis.bat <perfil>` faz o mesmo que o atalho; sem perfil, sobe o principal. Pela linha de comando:
+`.venv\Scripts\python -m jarvis --perfil tributario`.
+
+A configuração de cada processo vem, nesta ordem de precedência:
+1. variável de ambiente;
+2. `config\perfis\<perfil>.env`, só daquele perfil e fora do Git (as chaves dele e `JARVIS_DATA_DIR`, para
+   apontar a pasta de dados que ele já tem);
+3. `config\perfis\<perfil>.json`, no Git e sem segredos;
+4. o `.env` da raiz, comum aos quatro.
+
+O perfil vence o `.env` comum: assim o `JARVIS_VOZ_LOCAL=1` do principal não liga o microfone nos outros três.
+Cada perfil grava o próprio log (`logs\jarvis-<perfil>.log`); o principal mantém os nomes de sempre.
+
 ### Iniciar no logon (opcional)
 
 O script [`scripts/registrar-jarvis-logon.ps1`](scripts/registrar-jarvis-logon.ps1) cria no Agendador do
@@ -85,6 +109,9 @@ Windows a tarefa **JARVIS**:
 - roda `.venv\Scripts\pythonw.exe -m jarvis` sem janela, 30 s depois do seu logon;
 - usa o seu usuário, sem administrador, sem limite de tempo, e reinicia até 3 vezes se cair;
 - grava a saída em `logs\api-console.log`.
+
+Com `-Perfil tributario` (ou `trilhum`, `iurisnotitia`), a tarefa é a daquele JARVIS: `JARVIS-tributario`, na
+porta do perfil e com o log `logs\api-console-tributario.log`.
 
 O HUD fica em `http://127.0.0.1:8000`. Rode no PowerShell, na pasta do projeto:
 
@@ -152,7 +179,7 @@ conexões para `127.0.0.1`. O `[voz-gpu]` traz o cuBLAS e o cuDNN da NVIDIA (cer
 | Ativação | Toda fala curta (até 8 s) vai ao Whisper `small` na GPU (`int8_float16`, cerca de 0,35 s). Ela só vale se começar por "Jarvis" ou por "Ok", "Ei" ou "Oi" seguido de "Jarvis". |
 | Comando | "Jarvis, X" pergunta X; "Jarvis" sozinho responde "Pois não?" e deixa a conversa aberta por 12 s, sem precisar repetir o nome; "Ok, Jarvis" sozinho arquiva a conversa e começa outra ("Nova conversa."); "Jarvis, pare" interrompe. |
 | Resposta | A mesma pergunta do HUD (`/chat/stream`, sessão `hud`), falada frase a frase com a mesma voz do HUD: "Microsoft Daniel", rate 1.05, pitch 0.92. |
-| Confirmação | "Confirma: ...? Diga sim ou não." e a resposta por voz. "Ok, Jarvis" com uma confirmação pendente nega e nunca aprova. |
+| Confirmação | "Confirma: ...? Diga sim ou não." e a resposta por voz. Só a frase exata aprova ("sim", "pode", "confirmo"...); frase curta com "não" ou "cancela" nega, e o resto fica pendente. "Ok, Jarvis" com uma confirmação pendente nega e nunca aprova. |
 | Half-duplex | O microfone fica mudo enquanto o JARVIS fala e por mais 1,5 s. Com fone, `JARVIS_VOZ_INTERROMPER=1` mantém o microfone aberto para "Jarvis, pare" interromper. |
 
 **Com o HUD aberto:** o serviço continua sendo o dono do microfone e do alto-falante. O HUD não ouve nem fala:
@@ -190,7 +217,7 @@ O JARVIS comanda agentes subordinados; o usuário comanda o JARVIS. A cadeia é 
 |---|---|---|
 | `analisar_lancamentos` | não (US$ 0) | Classifica lançamentos de um CSV (`;`, vírgula decimal) e calcula o índice heurístico de risco de autuação (5 a 99%, fórmula do MiniSaaS) com cada fator e os grupos de fracionamento. |
 | `consultar` | Opus 5.5, `low` | Responde com os trechos da base local, cita lei e artigo e compara com o pós-Reforma quando couber; fonte citada fora dos trechos é marcada. |
-| `comparar_cenarios` | Opus 5.5, `low` | A calculadora local aplica o cronograma da EC 132/2023 e da LC 214/2025 (`jarvis/agentes/tributario/regras/cronograma_reforma.json`); o Claude só comenta. A alíquota de referência (28%) é estimativa. Não cobre o Simples Nacional. |
+| `comparar_cenarios` | Opus 5.5, `low` | A calculadora local aplica o cronograma da EC 132/2023 e da LC 214/2025 (`jarvis/agentes/tributario/regras/cronograma_reforma.json`); o Claude só comenta. A CBS de 2027 é a fixada (10,4%); a referência do regime pleno (28%) é estimativa. Não cobre o Simples Nacional. |
 | `laudo` | Opus 5.5, `low` | Base normativa, cenários, probabilidade de autuação (índice calculado pelo sistema, nunca pelo modelo) e resumo executivo, salvo em `.md` em `JARVIS-Arquivo\Agentes\tributario\`. |
 
 O agente roda só no Opus (decisão do usuário): trocar o modelo para outra família é recusado, e uma configuração
@@ -263,6 +290,35 @@ schtasks /Create /TN "JARVIS Conhecimento" /SC WEEKLY /D SUN /ST 07:00 /TR "\"%C
 ```
 
 Cada fonte respeita a própria `frequencia` (uma fonte mensal conferida há 10 dias fica "em dia").
+
+## Modo servidor (VM, atrás do Caddy)
+
+Com `JARVIS_MODO=servidor`, o JARVIS roda numa VM Linux (ARM64 ou x86-64) exposta na internet pelo Caddy. O que
+muda em relação ao PC:
+
+- **Login em vez de token na página.** A página nunca leva token. Quem abre o endereço vai para `/login`, entra com
+  a senha e o código de 6 dígitos de um app autenticador (TOTP) e recebe um cookie `__Host-jarvis` (`HttpOnly`,
+  `Secure`, `SameSite=Strict`, 12 h). O token Bearer não vale nesse modo. POST só com `Origin` da própria página.
+  Cinco tentativas erradas da mesma origem, ou vinte no total, em 15 min travam o login por 15 min. Sessões ficam em
+  memória: reiniciar a API desloga todo mundo.
+- **Nada do PC.** Saem as ferramentas de sistema, arquivos, disco, configurações e programas, a rota
+  `/system/status`, a voz local e as leituras de CPU, RAM e disco. Ficam a conversa, memória, lembretes, base de
+  conhecimento, Trilhum, redes, agentes e o painel fiscal.
+- **`/health` sem sessão** responde só `{"status": "online"}`.
+
+Para gerar a senha e o segredo TOTP (o segredo vai para o app autenticador do celular):
+
+```powershell
+python -m jarvis.api.login
+```
+
+Imagem para a VM (o HUD é compilado dentro do build; dados e segredos nunca entram na imagem):
+
+```powershell
+docker buildx build --platform linux/arm64 -t jarvis-servidor:arm64 .
+```
+
+A configuração da VM está em `.env.servidor.example`. Os dados ficam no volume `/srv/jarvis`.
 
 ## Configuração
 

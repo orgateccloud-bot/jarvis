@@ -1,8 +1,8 @@
 """Lógica de texto da voz portada do HUD para o serviço local, com o mesmo comportamento:
 
 - corrigir_termos  ← jarvis-hud/src/lib/voice/termos.js (corrigirTermos)
-- depois_do_vocativo, e_comando_de_parar, WAKE_WORD, SIM, NAO, para_fala, DivisorDeFrases
-  ← jarvis-hud/src/lib/voice/sentences.js (afterWakeWord, isStopCommand, YES, NO, paraFala, createSentenceSplitter)
+- depois_do_vocativo, e_comando_de_parar, WAKE_WORD, e_sim, e_nao, para_fala, DivisorDeFrases
+  ← jarvis-hud/src/lib/voice/sentences.js (afterWakeWord, isStopCommand, isYes, isNo, paraFala, createSentenceSplitter)
 - palavras ← jarvis-hud/src/lib/voice/echo.js (tokens)
 
 A paridade é conferida pelos mesmos casos dos dois lados: tests/fixtures/voz/casos.json.
@@ -72,9 +72,30 @@ def palavras(texto: str) -> list[str]:
 
 
 # Respostas a uma confirmação falada ("Confirma: abrir o Chrome? Diga sim ou não.")
-SIM = re.compile(r"^\s*(sim|pode|pode sim|confirmo|confirma|autorizo|aprovado|aprovo|ok|claro|manda)\b",
-                 re.IGNORECASE | re.ASCII)
-NAO = re.compile(r"^\s*(n[aã]o|cancela|cancelar|negado|nega|nem pensar)\b", re.IGNORECASE | re.ASCII)
+# Aprovar exige a frase inteira igual a uma destas (fora "Jarvis" e "por favor"): começar por "claro" ou "pode" não
+# basta, porque "claro que não" e "pode cancelar" também começam assim. O que não é sim nem não fica pendente.
+FRASES_SIM = {"sim", "pode", "pode sim", "sim pode", "confirmo", "confirma", "sim confirmo", "sim confirma", "autorizo",
+              "sim autorizo", "aprovado", "aprovo", "sim aprovo", "ok", "claro", "claro que sim", "manda"}
+PALAVRAS_NAO = {"nao", "cancela", "cancelar", "cancele", "negado", "nega", "negar"}
+MAX_PALAVRAS_NAO = 6   # frase longa com um "não" no meio é conversa, salvo se já começar negando
+
+
+def _resposta(texto: str) -> list[str]:
+    ts = [t for t in palavras(texto) if t != "jarvis"]
+    return ts[:-2] if ts[-2:] == ["por", "favor"] else ts
+
+
+def e_sim(texto: str) -> bool:
+    return " ".join(_resposta(texto)) in FRASES_SIM
+
+
+def e_nao(texto: str) -> bool:
+    ts = _resposta(texto)
+    if not ts:
+        return False
+    if ts[0] in PALAVRAS_NAO or ts[:2] == ["nem", "pensar"]:
+        return True
+    return len(ts) <= MAX_PALAVRAS_NAO and any(t in PALAVRAS_NAO for t in ts)
 
 
 # ---------- texto falável e corte em frases (sentences.js) ----------

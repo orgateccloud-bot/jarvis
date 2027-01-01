@@ -7,6 +7,7 @@
     "JARVIS_PAINEL": "1",
     "JARVIS_AGENTES": "tributario",
     "JARVIS_REDES": "0",
-    "JARVIS_ASTRO": "nublado"
+    "JARVIS_ASTRO": "nublado",
+    "JARVIS_VOZ_LOCAL": "0"
   }
 }

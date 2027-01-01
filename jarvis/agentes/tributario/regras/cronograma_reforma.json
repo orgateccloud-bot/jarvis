@@ -1,13 +1,15 @@
 {
-  "versao": "2026.10-1",
+  "versao": "2026.12-1",
   "fontes": [
     "EC 132/2023 (ADCT, arts. 125 a 133)",
-    "LC 214/2025 (IBS, CBS e Imposto Seletivo)"
+    "LC 214/2025 (IBS, CBS e Imposto Seletivo)",
+    "Resolução do Senado 61/2026 (alíquota de referência da CBS em 2027)",
+    "EC 143/2026 (exceções ao IPI zero)"
   ],
-  "revisar": "Dado para cálculo de cenário, não parecer: conferir com a legislação vigente. As alíquotas de referência ainda dependem de resolução do Senado.",
+  "revisar": "Dado para cálculo de cenário, não parecer: conferir com a legislação vigente. A CBS de 2027 está fixada; a de 2028 em diante e a referência do IBS (a partir de 2029) ainda dependem de resolução do Senado.",
   "aliquota_referencia_estimada": 0.28,
   "participacao_cbs_estimada": 0.33,
-  "nota_estimativas": "Referência IBS + CBS de 28% e divisão de cerca de 1/3 para a CBS: estimativas públicas do Ministério da Fazenda, não alíquotas fixadas.",
+  "nota_estimativas": "Referência IBS + CBS de 28% e divisão de cerca de 1/3 para a CBS: estimativas públicas do Ministério da Fazenda para o regime pleno, não alíquotas fixadas. Não valem para 2027.",
   "anos": {
     "2026": {
       "fase": "teste",
@@ -24,7 +26,9 @@
       "ipi": 0.0,
       "icms_iss": 1.0,
       "ibs_fixo": 0.001,
-      "observacao": "CBS integral (reduzida em 0,1 ponto); PIS e Cofins extintos; IPI zerado, exceto produtos com industrialização incentivada na Zona Franca de Manaus; IBS de 0,1%."
+      "cbs_fixada": 0.104,
+      "cbs_fonte": "Resolução do Senado 61/2026 (10,5%) menos 0,1 ponto da LC 214/2025, art. 347",
+      "observacao": "CBS de 10,4% (referência de 10,5%, Resolução do Senado 61/2026, menos 0,1 ponto); PIS e Cofins extintos; IPI zerado, exceto produtos com industrialização incentivada na Zona Franca de Manaus e produtos do Imposto Seletivo; IBS de 0,1%."
     },
     "2028": {
       "fase": "cbs",
@@ -32,7 +36,7 @@
       "ipi": 0.0,
       "icms_iss": 1.0,
       "ibs_fixo": 0.001,
-      "observacao": "Como em 2027."
+      "observacao": "Como em 2027; a alíquota de referência da CBS de 2028 ainda não foi fixada."
     },
     "2029": {"fase": "transicao", "pis_cofins": 0.0, "ipi": 0.0, "icms_iss": 0.9, "observacao": "ICMS e ISS a 90% das alíquotas; IBS sobe na mesma proporção."},
     "2030": {"fase": "transicao", "pis_cofins": 0.0, "ipi": 0.0, "icms_iss": 0.8, "observacao": "ICMS e ISS a 80%."},

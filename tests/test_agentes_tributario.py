@@ -14,6 +14,7 @@ import pytest
 
 from jarvis.agentes.contratos import Lancamento, ParametrosCenario, Regra
 from jarvis.agentes.tributario import fiscal_base, reforma
+from jarvis.agentes.tributario.agente import AgenteTributario
 from jarvis.agentes.tributario.fiscal_base import (
     REGRAS_PADRAO,
     calcular_risco_autuacao,
@@ -169,7 +170,7 @@ def test_cronograma_marcos():
 def test_calculadora_premissas():
     p = ParametrosCenario(faturamento_anual=1_000_000, regime="lucro_presumido", atividade="servicos", ano=2033)
     r = reforma.calcular(p)
-    assert r["atual"]["pis_cofins"] == 36_500 and r["atual"]["iss"] == 50_000 and r["atual"]["total"] == 86_500
+    assert r["regime_2026"]["pis_cofins"] == 36_500 and r["regime_2026"]["iss"] == 50_000 and r["regime_2026"]["total"] == 86_500
     assert (r["pos_reforma"]["cbs"], r["pos_reforma"]["ibs"]) == (92_400, 187_600)
     assert r["pos_reforma"]["iss"] == 0 and r["diferenca"]["valor"] == 193_500
     assert any("ESTIMATIVA" in x for x in r["premissas"]) and "ISS: 5,00% (padrão do JARVIS" in " ".join(r["premissas"])
@@ -178,12 +179,33 @@ def test_calculadora_premissas():
 
     real = reforma.calcular(ParametrosCenario(faturamento_anual=1_000_000, regime="lucro_real", atividade="comercio",
                                               ano=2029, compras_creditaveis_pct=0.6, aliquota_referencia=0.28))
-    assert real["atual"]["pis_cofins"] == 37_000 and real["atual"]["icms"] == 76_000
+    assert real["regime_2026"]["pis_cofins"] == 37_000 and real["regime_2026"]["icms"] == 76_000
     assert real["pos_reforma"]["icms"] == 68_400 and real["pos_reforma"]["cbs"] == pytest.approx(36_960)
     assert real["pos_reforma"]["ibs"] == pytest.approx(7_504, abs=0.01)
     assert any("(informada)" in x for x in real["premissas"])
 
     teste = reforma.calcular(p.model_copy(update={"ano": 2026}))
-    assert teste["pos_reforma"]["total"] == teste["atual"]["total"]       # ano de teste sem efeito líquido
+    assert teste["pos_reforma"]["total"] == teste["regime_2026"]["total"]       # ano de teste sem efeito líquido
+    # 2027: CBS fixada (10,5% da Resolução do Senado 61/2026 menos 0,1 ponto), mesmo que o pedido traga a referência do regime pleno
+    for extra in ({}, {"aliquota_referencia": 0.28}):
+        r27 = reforma.calcular(p.model_copy(update={"ano": 2027, **extra}))
+        assert (r27["pos_reforma"]["cbs"], r27["pos_reforma"]["ibs"]) == (104_000, 1_000)
+        assert r27["pos_reforma"]["pis_cofins"] == 0 and r27["aliquotas_no_ano"]["cbs"] == 0.104
+        assert any("FIXADA" in x and "61/2026" in x for x in r27["premissas"])
+        assert not any("ESTIMATIVA" in x for x in r27["premissas"])
+        assert any("não foi usada" in x for x in r27["premissas"]) is bool(extra)
+    r28 = reforma.calcular(p.model_copy(update={"ano": 2028}))            # sem resolução: repete 2027 e avisa
+    assert r28["pos_reforma"]["cbs"] == 104_000 and any("ESTIMATIVA" in x and "2028" in x for x in r28["premissas"])
+    r28i = reforma.calcular(p.model_copy(update={"ano": 2028, "aliquota_referencia": 0.28}))
+    assert r28i["pos_reforma"]["cbs"] == pytest.approx(91_400)
+
     simples = reforma.calcular(p.model_copy(update={"regime": "simples"}))
     assert simples["suportado"] is False and "Simples" in simples["motivo"]
+
+
+def test_em_2027_nada_chama_pis_cofins_de_hoje():
+    p = ParametrosCenario(faturamento_anual=1_000_000, regime="lucro_presumido", atividade="servicos", ano=2027)
+    r = reforma.calcular(p)
+    assert r["base"] == "regime de 2026" and any("Base de comparação: regime de 2026" in x for x in r["premissas"])
+    textos = [json.dumps(r, ensure_ascii=False), AgenteTributario._resumo_calculo(r), AgenteTributario._voz_calculo(r)]
+    assert all("hoje" not in t.lower() for t in textos) and "regime de 2026" in textos[1] and "regime de 2026" in textos[2]

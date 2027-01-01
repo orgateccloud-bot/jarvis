@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createEchoFilter } from '../src/lib/voice/echo.js'
-import { NO, YES, afterWakeWord, createSentenceSplitter, isStopCommand, paraFala } from '../src/lib/voice/sentences.js'
+import { afterWakeWord, createSentenceSplitter, isNo, isStopCommand, isYes, paraFala } from '../src/lib/voice/sentences.js'
 import { corrigirTermos } from '../src/lib/voice/termos.js'
 
 const casos = JSON.parse(readFileSync(new URL('../../tests/fixtures/voz/casos.json', import.meta.url), 'utf8'))
@@ -32,7 +32,7 @@ test('paraFala, divisor de frases, sim/não e filtro de eco: mesma saída do ser
     sp.flush()
     assert.deepEqual(out, frases)
   }
-  for (const [texto, sim, nao] of casos.simNao) assert.deepEqual([YES.test(texto), NO.test(texto)], [sim, nao], texto)
+  for (const [texto, sim, nao] of casos.simNao) assert.deepEqual([isYes(texto), isNo(texto)], [sim, nao], texto)
   for (const c of casos.eco) {
     let agora = 1_000_000
     const f = createEchoFilter({ now: () => agora })

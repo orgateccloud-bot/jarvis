@@ -1,4 +1,5 @@
-"""API do JARVIS: só em 127.0.0.1, protegida por token, com streaming SSE para o HUD."""
+"""API do JARVIS: só em 127.0.0.1, protegida por token, com streaming SSE para o HUD. No modo servidor
+(JARVIS_MODO=servidor), atrás do Caddy numa VM: login com senha + TOTP e sessão em cookie (ver login.py)."""
 
 from __future__ import annotations
 
@@ -8,18 +9,20 @@ import hmac
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import anthropic
 import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi import Path as Caminho
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from .. import __version__
 from ..config import ROOT, Settings, get_settings
+from ..perfil import pastas_de_dados, sufixo
 
 HUD_DIST = ROOT / "jarvis-hud" / "dist"
 # Só quem abre o HUD por um nome local recebe o token: um site que aponte o próprio domínio para 127.0.0.1
@@ -49,6 +52,7 @@ from ..redes.fila import Fila
 from ..tools import ToolContext, manifesto, registry
 from ..tools.journal import MoveJournal
 from ..tools.memory import JarvisMemory
+from .login import COOKIE, SESSAO_S, Portaria, mesma_origem, pagina_login
 
 
 def clientes_proprios(settings: Settings) -> dict:
@@ -97,7 +101,8 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
     agentes = build_orquestrador(settings, audit, ledger, agent_client or claude_client, salt, knowledge,
                                  clientes=None if agent_client is not None else clientes_proprios(settings))
     tools = registry(knowledge=knowledge, redes=settings.redes, estudos=settings.estudos,
-                     so_trilhum=settings.so_trilhum)
+                     so_trilhum=settings.so_trilhum, servidor=settings.servidor)
+    sem_sistema = settings.so_trilhum or settings.servidor   # nada de ler CPU, RAM ou disco do PC
     web = not settings.so_trilhum
     if plano:
         tools = {k: v for k, v in tools.items() if k in FERRAMENTAS_ALUNO}
@@ -116,7 +121,8 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
         claude=ClaudeBrain(settings.max_tokens, settings.user_name, client=claude_client,
                            manifesto=manifesto(tools, web), assistente=settings.assistente,
                            prompt=PROMPT_TRILHUM if settings.so_trilhum else SYSTEM_PROMPT),
-        rules=RuleResponder(settings.user_name, ler_sistema=not settings.so_trilhum),
+        rules=RuleResponder(settings.user_name, ler_sistema=not sem_sistema,
+                            aviso_sem_sistema=AVISO_SERVIDOR if settings.servidor else None),
         ledger=ledger,
         audit=audit,
         store=SessionStore(settings.data_dir / "sessions", idle=timedelta(minutes=settings.session_idle_min)),
@@ -129,14 +135,35 @@ def build_conversation(settings: Settings, claude_client=None, approval_timeout_
             archive=settings.archive_dir(), move_roots=settings.move_roots(), journal=MoveJournal(settings.db_path),
             memory=memory, knowledge=knowledge, agentes=agentes, trilhum=trilhum,
             redes=Fila(settings.db_path, settings.data_dir / "redes", audit) if settings.redes else None,
-            bloqueadas=[settings.data_dir],
+            bloqueadas=[settings.data_dir, *pastas_de_dados(ROOT)],
         ),
         approvals=Approvals(timeout_s=approval_timeout_s),
         plano=plano,
         coach=_coach(settings, trilhum, plano),
         web=web,
-        contexto=nota_sem_sistema if settings.so_trilhum else telemetry_note,
+        contexto=nota_sem_sistema if sem_sistema else telemetry_note,
     )
+
+
+class SemMoldura:
+    """Nenhum site pode pôr o HUD ou o login dentro de um iframe e induzir o clique em "Aprovar".
+    ASGI puro: só acrescenta cabeçalhos e não toca no streaming do chat."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def enviar(mensagem):
+            if mensagem["type"] == "http.response.start":
+                mensagem = {**mensagem, "headers": [*mensagem.get("headers", []),
+                                                    (b"content-security-policy", b"frame-ancestors 'none'"),
+                                                    (b"x-frame-options", b"DENY")]}
+            await send(mensagem)
+
+        await self.app(scope, receive, enviar if scope["type"] == "http" else send)
+
+
+AVISO_SERVIDOR = "Não leio o PC daqui, {nome}: este JARVIS roda no servidor. O do PC cuida do Windows."
 
 
 def _coach(settings: Settings, trilhum, plano):
@@ -148,9 +175,21 @@ def _coach(settings: Settings, trilhum, plano):
     return provedor_coach(trilhum, plano.nome if plano else "")
 
 
+def caminhos(rotas, prefixo: str = ""):
+    """Caminhos de todas as rotas, descendo nos routers incluídos. Desde a FastAPI 0.16x, include_router guarda um
+    _IncludedRouter em app.routes, e as rotas dele (painel, agentes, voz, redes) só aparecem em original_router."""
+    for r in rotas:
+        interno = getattr(r, "original_router", None)
+        if interno is not None:
+            contexto = getattr(r, "include_context", None)
+            yield from caminhos(interno.routes, prefixo + getattr(contexto, "prefix", ""))
+        else:
+            yield prefixo + getattr(r, "path", "")
+
+
 def capacidades(app: FastAPI, settings: Settings) -> dict[str, bool]:
     """O que este JARVIS tem, lido das rotas montadas: o HUD liga cards e botões por aqui, sem código por branch."""
-    rotas = {getattr(r, "path", "") for r in app.routes}
+    rotas = set(caminhos(app.routes))
     tem = lambda prefixo: any(p == prefixo or p.startswith(prefixo + "/") for p in rotas)
     return {
         "voz": tem("/voz"),
@@ -166,21 +205,27 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
                hud_dir: Path = HUD_DIST, iniciar_voz: bool = True, painel_servicos: tuple | None = None,
                iniciar_painel: bool = True) -> FastAPI:
     settings = settings or get_settings()
-    token = settings.api_token()
+    servidor = settings.servidor
+    # modo servidor: nada de token na página nem na rede; só a sessão aberta com senha + TOTP
+    portaria = Portaria(*settings.login_servidor(), proxies=settings.proxies_confiaveis()) if servidor else None
+    token = None if servidor else settings.api_token()
     conv = conversation or build_conversation(settings)
-    logger.add(settings.data_dir.parent / "logs" / "jarvis.log", rotation="10 MB", retention="30 days")
+    # um arquivo por perfil: quatro processos girando o mesmo log se atropelam no Windows
+    logger.add(settings.data_dir.parent / "logs" / f"jarvis{sufixo(settings.perfil)}.log", rotation="10 MB",
+               retention="30 days")
     bus = EventBus()
     psutil.cpu_percent(interval=None)  # primeira leitura: as seguintes medem desde a anterior, sem esperar
     agentes = conv.tool_ctx.agentes if conv.tool_ctx else None
     if agentes is not None:
         agentes.publicar = bus.publish   # Etapa 3: fim de tarefa, falha, recusa e configuração vão ao HUD
     monitor = monitor or Monitor(conv.ledger, conv.tool_ctx.reminders, settings.user_name,
-                                 assistente=settings.assistente, ler_sistema=not settings.so_trilhum)
+                                 assistente=settings.assistente,
+                                 ler_sistema=not (settings.so_trilhum or servidor))
     proactive = settings.proactive if proactive is None else proactive
 
     # Etapa 2: escuta por voz local. Com a flag em 0, nada disto existe (nem rota, nem processo).
     voz_estado = supervisor = espelho = None
-    if settings.voz_local:
+    if settings.voz_local and not servidor:   # a escuta usa o microfone do PC
         from .voz import EstadoVoz, Supervisor
 
         # Turno pedido pela voz, para o HUD. Canal próprio: a fila de /events guarda 50 eventos e perderia trechos de texto.
@@ -243,11 +288,56 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(SemMoldura)
 
-    def require_token(authorization: str | None = Header(default=None)) -> None:
+    def logado(request: Request) -> bool:
+        return portaria is not None and portaria.valida(request.cookies.get(COOKIE))
+
+    def require_token(request: Request, authorization: str | None = Header(default=None)) -> None:
+        if servidor:
+            if not logado(request):
+                raise HTTPException(status_code=401, detail="sessão inválida")
+            if request.method == "POST" and not mesma_origem(request.headers.get("origin"),
+                                                             request.headers.get("host")):
+                raise HTTPException(status_code=403, detail="origem recusada")
+            return
         given = (authorization or "").removeprefix("Bearer ").strip()
         if not given or not hmac.compare_digest(given, token):
             raise HTTPException(status_code=401, detail="token inválido")
+
+    if servidor:
+        @app.get("/login", include_in_schema=False)
+        def login_pagina(request: Request):
+            if logado(request):
+                return RedirectResponse("/", status_code=303)
+            return HTMLResponse(pagina_login(), headers={"Cache-Control": "no-store"})
+
+        @app.post("/login", include_in_schema=False)
+        async def login_entrar(request: Request):
+            if not mesma_origem(request.headers.get("origin"), request.headers.get("host")):
+                return HTMLResponse(pagina_login("Origem recusada."), status_code=403)
+            corpo = parse_qs((await request.body())[:4096].decode("utf-8", "replace"))
+            origem = portaria.origem(request.client.host if request.client else None,
+                                     request.headers.get("x-forwarded-for"))
+            status, sid = portaria.entrar(origem, (corpo.get("senha") or [""])[0], (corpo.get("codigo") or [""])[0])
+            if status == "bloqueado":
+                logger.warning(f"login bloqueado por excesso de tentativas (origem {origem})")
+                return HTMLResponse(pagina_login("Muitas tentativas. Espere 15 minutos."), status_code=429)
+            if status != "ok":
+                logger.warning(f"login recusado (origem {origem})")
+                return HTMLResponse(pagina_login("Senha ou código incorretos."), status_code=401)
+            logger.info(f"login aceito (origem {origem})")
+            resp = RedirectResponse("/", status_code=303)
+            resp.set_cookie(COOKIE, sid, max_age=SESSAO_S, path="/", secure=True, httponly=True, samesite="strict")
+            return resp
+
+        @app.post("/logout", include_in_schema=False)
+        def logout(request: Request):
+            if mesma_origem(request.headers.get("origin"), request.headers.get("host")):
+                portaria.sair(request.cookies.get(COOKIE))
+            resp = RedirectResponse("/login", status_code=303)
+            resp.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+            return resp
 
     if voz_estado is not None:
         from .voz import rotas
@@ -268,7 +358,9 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
         app.state.painel = (coleta, clientes)
 
     @app.get("/health")
-    async def health():
+    async def health(request: Request):
+        if servidor and not logado(request):   # na internet, sem sessão: só se está no ar
+            return {"status": "online"}
         return {
             "status": "online",
             "versao": __version__,
@@ -333,19 +425,20 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     async def costs():
         return conv.ledger.summary()
 
-    @app.get("/system/status", dependencies=[Depends(require_token)])
-    async def system_status():
-        if settings.so_trilhum:   # perfil só Trilhum: não lê o Windows (o HUD ignora o 404 e esconde os medidores)
-            raise HTTPException(status_code=404, detail="este JARVIS não lê o sistema")
-        mem = psutil.virtual_memory()
-        boot = datetime.fromtimestamp(psutil.boot_time())
-        return {
-            "cpu_percent": psutil.cpu_percent(interval=None),  # nunca bloqueia o laço da API
-            "ram_percent": mem.percent,
-            "disk_percent": psutil.disk_usage("C:\\").percent,
-            "process_count": len(psutil.pids()),
-            "uptime_hours": round((datetime.now() - boot).total_seconds() / 3600, 1),
-        }
+    if not servidor:   # o status é do PC; na VM a rota não existe (o HUD esconde o card)
+        @app.get("/system/status", dependencies=[Depends(require_token)])
+        async def system_status():
+            if settings.so_trilhum:   # perfil só Trilhum: não lê o Windows (o HUD ignora o 404 e esconde os medidores)
+                raise HTTPException(status_code=404, detail="este JARVIS não lê o sistema")
+            mem = psutil.virtual_memory()
+            boot = datetime.fromtimestamp(psutil.boot_time())
+            return {
+                "cpu_percent": psutil.cpu_percent(interval=None),  # nunca bloqueia o laço da API
+                "ram_percent": mem.percent,
+                "disk_percent": psutil.disk_usage("C:\\").percent,
+                "process_count": len(psutil.pids()),
+                "uptime_hours": round((datetime.now() - boot).total_seconds() / 3600, 1),
+            }
 
     @app.get("/audit/verify", dependencies=[Depends(require_token)])
     async def audit_verify():
@@ -361,9 +454,14 @@ def create_app(settings: Settings | None = None, conversation: Conversation | No
     index = hud_dir / "index.html"
     if index.exists():
         @app.get("/", include_in_schema=False)
-        def hud(request: Request) -> HTMLResponse:
+        def hud(request: Request):
             # lido a cada acesso: um build novo vale sem reiniciar a API
             page = index.read_text(encoding="utf-8")
+            if servidor:   # sem sessão vai para o login; com sessão, a página leva só o aviso do modo, nunca token
+                if not logado(request):
+                    return RedirectResponse("/login", status_code=303)
+                page = page.replace("</head>", "<script>window.__JARVIS_SERVIDOR__=true</script></head>", 1)
+                return HTMLResponse(page, headers={"Cache-Control": "no-store"})
             host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
             if host in HOSTS_LOCAIS:  # o build em disco nunca tem o token; ele entra só na resposta
                 page = page.replace("</head>", f"<script>window.__JARVIS_TOKEN__={json.dumps(token)}</script></head>", 1)

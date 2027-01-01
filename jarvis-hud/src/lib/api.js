@@ -6,10 +6,15 @@ const TOKEN_KEY = 'jarvis-token'
 
 let asked = false
 
+// Modo servidor (JARVIS na VM): a página chega com window.__JARVIS_SERVIDOR__ e sem token; a sessão vai no cookie
+// que o login gravou, e um 401 manda de volta para /login.
+const SERVIDOR = typeof window !== 'undefined' && window.__JARVIS_SERVIDOR__ === true
+
 // Token da API local. Servido pela API, ele vem injetado na página (window.__JARVIS_TOKEN__); em dev o Vite
 // injeta VITE_JARVIS_TOKEN (lido de dados/.token); senão usa o salvo no navegador e, como último recurso,
 // pede UMA vez por carregamento.
 export function getToken() {
+  if (SERVIDOR) return ''
   let token = window.__JARVIS_TOKEN__ || import.meta.env.VITE_JARVIS_TOKEN || ''
   try { token = token || localStorage.getItem(TOKEN_KEY) || '' } catch { /* armazenamento indisponível */ }
   if (!token && !asked) {
@@ -25,11 +30,15 @@ export function clearToken() {
 }
 
 export async function authFetch(path, options = {}) {
+  const token = getToken()
   const res = await fetch(`${API}${path}`, {
     ...options,
-    headers: { ...(options.headers || {}), Authorization: `Bearer ${getToken()}` },
+    headers: { ...(options.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   })
-  if (res.status === 401) clearToken()
+  if (res.status === 401) {
+    if (SERVIDOR) window.location.assign('/login')
+    else clearToken()
+  }
   return res
 }
 

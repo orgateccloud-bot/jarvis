@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 
 from jarvis.api.server import build_conversation
@@ -24,6 +27,30 @@ def test_caminhos_fora_de_memories_sao_recusados(mem):
             call(ctx, command="view", path=path)
     with pytest.raises(ToolError):
         call(ctx, command="create", path="/memories/../fora.md", file_text="x")
+    with pytest.raises(ToolError):
+        call(ctx, command="create", path="/memoriesX/fora.md", file_text="x")
+    call(ctx, command="create", path="/memories/a.md", file_text="x\n")
+    with pytest.raises(ToolError):
+        call(ctx, command="rename", old_path="/memories/a.md", new_path="/memories/../b.md")
+
+
+def test_link_para_fora_de_memories_e_recusado(mem, tmp_path):
+    m, ctx = mem
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    (fora / "segredo.txt").write_text("s", encoding="utf-8")
+    atalho = m.memory_root / "atalho"
+    try:
+        atalho.symlink_to(fora, target_is_directory=True)
+    except OSError:  # Windows sem privilégio de symlink: a junção de diretório não exige
+        if sys.platform != "win32":
+            pytest.skip("sem permissão para criar link simbólico")
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(atalho), str(fora)], check=True, capture_output=True)
+    with pytest.raises(ToolError):
+        call(ctx, command="create", path="/memories/atalho/x.md", file_text="x")
+    with pytest.raises(ToolError):  # o delete move para .lixeira sem passar pelo SDK: só a validação do JARVIS barra
+        call(ctx, command="delete", path="/memories/atalho/segredo.txt")
+    assert [p.name for p in fora.iterdir()] == ["segredo.txt"]
 
 
 def test_grava_mascarando_cpf_e_sobrescrever_guarda_a_versao_anterior(mem):

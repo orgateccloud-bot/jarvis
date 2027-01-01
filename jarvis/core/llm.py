@@ -289,9 +289,10 @@ class ClaudeBrain:
 class RuleResponder:
     """Respostas instantâneas por regra (sem IA, custo zero) para o trivial."""
 
-    def __init__(self, user_name: str, ler_sistema: bool = True):
+    def __init__(self, user_name: str, ler_sistema: bool = True, aviso_sem_sistema: str | None = None):
         self.user_name = user_name
         self.ler_sistema = ler_sistema   # False (perfil só Trilhum): não responde CPU, RAM nem disco
+        self.aviso_sem_sistema = aviso_sem_sistema   # texto com {nome}; None = o aviso do perfil só Trilhum
 
     def answer(self, text: str) -> str | None:
         t = text.lower()
@@ -302,6 +303,8 @@ class RuleResponder:
             return f"Hoje é {now:%d/%m/%Y}, {self.user_name}."
         if any(k in t for k in ("cpu", "ram", "memória", "memoria", "disco", "status do pc", "status do sistema")):
             if not self.ler_sistema:
+                if self.aviso_sem_sistema:
+                    return self.aviso_sem_sistema.format(nome=self.user_name)
                 return (f"Não leio o Windows, {self.user_name}: sou só o JARVIS jurídico do Trilhum. "
                         "O JARVIS principal cuida do PC.")
             mem = psutil.virtual_memory()

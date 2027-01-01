@@ -14,8 +14,11 @@ venv/
 logs/
 *.log
 
-# Dados locais
+# Dados locais (dados-<perfil>/ é a pasta padrão de cada perfil além do principal)
 dados/
+dados-*/
+# .env de cada perfil do motor único (segredos e JARVIS_DATA_DIR daquele JARVIS)
+config/perfis/*.env
 data/
 
 # Docker

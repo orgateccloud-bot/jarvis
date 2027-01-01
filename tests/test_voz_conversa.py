@@ -130,8 +130,10 @@ def test_confirmacao_por_voz_sim_nao_e_ok_jarvis(ambiente):
     aprovacao = {"type": "approval", "data": {"id": "a1", "nome": "abrir_app", "resumo": "abrir o Chrome"}}
     cli.roteiro = [aprovacao, {"type": "done"}]
     for falas, esperado, acao in [
-        ("sim, pode abrir", ("a1", True), "aprovou"),
+        ("Sim, pode.", ("a1", True), "aprovou"),
         ("não", ("a1", False), "negou"),
+        ("claro que não", ("a1", False), "negou"),
+        ("pode cancelar", ("a1", False), "negou"),
         ("Ok, Jarvis.", ("a1", False), "negou_e_nova_conversa"),   # nunca aprova, mesmo com "ok" em SIM
     ]:
         cli.aprovacoes.clear()
