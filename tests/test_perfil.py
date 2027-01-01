@@ -173,6 +173,7 @@ def test_paridade_com_a_variante(perfil_id, monkeypatch, tmp_path):
         monkeypatch.setenv(nome, str(tmp_path / sub))
     monkeypatch.setenv("JARVIS_TOKEN", "token-de-teste")
     monkeypatch.setenv("JARVIS_PROATIVO", "0")
+    monkeypatch.setenv("JARVIS_VOZ_LOCAL", "0")  # o .env da máquina pode ligar a voz, que acrescenta rotas
     esperado = json.loads((PARIDADE / f"{perfil_id}.json").read_text(encoding="utf-8"))
     atual = capturar(tmp_path)
     aceitas = ACEITAS.get(perfil_id, {"rotas": set(), "ferramentas": set()})
