@@ -22,6 +22,9 @@ export const SPIKE = {
   wc: ['toggle', 'always', 'never'].includes(q.get('wc')) ? q.get('wc') : 'toggle',
 }
 
+// ?visual=nucleo: prévia do visual novo (cosmos/nucleo.js e styles/nucleo.css), só no npm run dev
+export const VISUAL = q.get('visual') === 'nucleo' ? 'nucleo' : 'cosmos'
+
 export const FLAME_RAIOS = 4.5 // limite de hoje, em raios do sol
 export const FLAME_ABS = FLAME_RAIOS * 0.105 // a mesma área em fração da altura da tela
 

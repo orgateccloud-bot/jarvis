@@ -188,7 +188,7 @@ export function NeuralCard({ neural }) {
           <dl className="kv kv-wide">
             <div><dt>Camada</dt><dd>{ROUTE_LABEL[neural.rota] || '—'}</dd></div>
             <div><dt>Modelo</dt><dd className="mono">{uso?.modelo || neural.modelo}</dd></div>
-            <div><dt>Estrela</dt><dd>{t.classe} · <span className="mono">{t.temp.toLocaleString('pt-BR')} K</span></dd></div>
+            <div className="kv-estrela"><dt>Estrela</dt><dd>{t.classe} · <span className="mono">{t.temp.toLocaleString('pt-BR')} K</span></dd></div>
             {neural.effort && <div><dt>Esforço</dt><dd className="mono">{neural.effort}</dd></div>}
             {neural.area && <div><dt>Área</dt><dd>{AREA_LABEL[neural.area] || neural.area}</dd></div>}
           </dl>

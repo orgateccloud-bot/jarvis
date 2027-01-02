@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { TIERS } from '../lib/tiers.js'
 import { SUGESTOES } from '../lib/marca.js'
 import { astroDe } from '../lib/astro.js'
+import { VISUAL } from '../spike/params.js'
 
-const CHAMADO = astroDe().chamado // "sol" no JARVIS principal, "planeta" nos outros
+const CHAMADO = VISUAL === 'nucleo' ? 'núcleo' : astroDe().chamado // "sol" no JARVIS principal, "planeta" nos outros
 
 const MODES = [
   { key: 'auto', label: 'Auto', hint: 'O JARVIS escolhe o modelo pela complexidade' },

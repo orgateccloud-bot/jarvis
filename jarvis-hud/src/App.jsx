@@ -1,8 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CosmosScene from './cosmos/CosmosScene.jsx'
-import { SPIKE } from './spike/params.js'
+import { ANEL, ANEL_CONVERSA } from './cosmos/nucleo.js'
+import { SPIKE, VISUAL } from './spike/params.js'
 import { alvoSol } from './spike/arranjo.js'
 import './spike/spike.css'
+import './styles/nucleo.css'
 import TopBar from './components/TopBar.jsx'
 import { AvisosCard, CostCard, NeuralCard, VitalsCard } from './components/Cards.jsx'
 import { ClienteCard, TributarioCard } from './components/FiscalCards.jsx'
@@ -75,9 +77,17 @@ export default function App() {
       window.removeEventListener('keydown', onKey)
     }
   }, [])
+  // visual "núcleo": o anel encolhe e sobe quando há conversa, para não disputar com o texto
+  const nucleo = VISUAL === 'nucleo'
+  const emConversa = j.messages.some(m => m.role === 'user')
+  useEffect(() => {
+    const html = document.documentElement.classList
+    html.toggle('visual-nucleo', nucleo)
+    html.toggle('em-conversa', nucleo && emConversa)
+  }, [nucleo, emConversa])
   const sun = useMemo(
-    () => alvoSol({ palco: sp.holo && palco, W: view.W, H: view.H, r: sp.sunR, y: sp.sunY }),
-    [palco, view, sp.holo, sp.sunR, sp.sunY],
+    () => nucleo ? (emConversa ? ANEL_CONVERSA : ANEL) : alvoSol({ palco: sp.holo && palco, W: view.W, H: view.H, r: sp.sunR, y: sp.sunY }),
+    [palco, view, sp.holo, sp.sunR, sp.sunY, nucleo, emConversa],
   )
 
   const send = useCallback((text, opts = {}) => {
@@ -154,11 +164,12 @@ export default function App() {
 
   return (
     <>
-      <CosmosScene linhas state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
+      <CosmosScene linhas visual={VISUAL} state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
-      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro} />
-      <BootIgnition nome={j.perfil.nome} astro={j.perfil.astro} />
+      <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro}
+        visual={VISUAL} />
+      <BootIgnition nome={j.perfil.nome} astro={j.perfil.astro} visual={VISUAL} />
       <div className={`app ${sp.holo ? 'holo' : ''}`} style={{ '--tier': TIERS[uiTier].ui }}>
         <TopBar
           phase={phase} convMode={conv.mode} tier={uiTier} online={j.online}

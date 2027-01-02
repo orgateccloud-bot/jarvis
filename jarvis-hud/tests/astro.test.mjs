@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ASTRO, ASTROS, astroDe } from '../src/lib/astro.js'
 import { fragDoAstro } from '../src/cosmos/shaders.js'
+import { fragDoNucleo } from '../src/cosmos/nucleo.js'
 
 test('cada astro tem um id próprio, e o deste JARVIS existe', () => {
   const ids = Object.values(ASTROS).map(a => a.id)
@@ -37,4 +38,12 @@ test('o shader tem o sol e um bloco para cada planeta', () => {
 test('as linhas de luz ficam desligadas por padrão e só entram quando pedidas', () => {
   assert.equal(fragDoAstro(0).split('\n')[2], '#define LINHAS 0')
   assert.equal(fragDoAstro(0, true).split('\n')[2], '#define LINHAS 1')
+})
+
+test('o visual núcleo declara a cor de destaque de cada astro e cai na do sol quando o id é desconhecido', () => {
+  const cores = Object.values(ASTROS).map(a => fragDoNucleo(a.id).split('\n')[1])
+  assert.ok(cores.every(c => /^#define DESTAQUE vec3\(\d\.\d{3}, \d\.\d{3}, \d\.\d{3}\)$/.test(c)))
+  assert.equal(new Set(cores).size, cores.length)
+  assert.equal(fragDoNucleo(0).split('\n')[0], '#version 300 es')
+  assert.equal(fragDoNucleo(99), fragDoNucleo(0))
 })
