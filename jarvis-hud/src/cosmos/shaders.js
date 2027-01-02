@@ -7,7 +7,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`
 
 /**
  * Fragment shader do astro `id` (0 = sol). O #version tem de ser a primeira linha; os #define vêm logo depois.
- * `linhas` compila as linhas de luz em órbita (prévia); sem elas, o código nem entra no shader.
+ * `linhas` compila as linhas de luz em órbita; sem elas, o código nem entra no shader.
  */
 export const fragDoAstro = (id = 0, linhas = false) =>
   `#version 300 es\n#define ASTRO ${id}\n#define LINHAS ${linhas ? 1 : 0}\n${CORPO}`
@@ -349,7 +349,7 @@ vec3 voiceWave(vec2 g){
 }
 
 #if LINHAS == 1
-// ── 5. linhas de luz em órbita do astro (prévia; desligadas no HUD) ──
+// ── 5. linhas de luz em órbita do astro: quase apagadas em repouso ──
 // Cada linha é uma elipse ondulada, calculada sem atan para não ter emenda. A distância é F / |grad F|.
 const int N_LINHAS = 5;
 vec3 linhasDeLuz(vec2 g, float occl){
@@ -357,7 +357,7 @@ vec3 linhasDeLuz(vec2 g, float occl){
   vec2 sv = g / R;
   float sr = length(sv);
   if (sr < 0.5 || sr > 4.2) return vec3(0.0);            // fora da faixa das órbitas nada é calculado
-  float forca = 0.34 + 0.22 * uListen + 0.3 * uThink + 0.25 * uSpeak + 0.6 * uEnergy;
+  float forca = 0.13 + 0.35 * uListen + 0.5 * uThink + 0.45 * uSpeak + 0.6 * uEnergy;
   float fino = max(0.0011, 0.9 / uRes.y);                // nunca mais fina que um pixel: não serrilha
   vec3 c = vec3(0.0);
   for (int i = 0; i < N_LINHAS; i++){

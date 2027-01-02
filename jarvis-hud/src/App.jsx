@@ -154,7 +154,7 @@ export default function App() {
 
   return (
     <>
-      <CosmosScene state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
+      <CosmosScene linhas state={phase} tier={activeTier} alert={alert} energyRef={energyRef} sun={sun} astro={j.perfil.astro}
         statsRef={import.meta.env.DEV ? devStats : undefined} />
       <SunButton mode={conv.mode} speaking={conv.speaking} onClick={conv.toggle} disabled={!conv.supported.listen} />
       <Caption mode={conv.mode} phase={phase} caption={conv.caption} atividade={j.atividade} astro={j.perfil.astro} />

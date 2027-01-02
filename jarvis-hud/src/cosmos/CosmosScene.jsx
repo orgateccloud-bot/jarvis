@@ -49,7 +49,7 @@ function noiseTexture(gl) {
  * energyRef: ref 0..1 "chutado" a cada trecho/palavra; decai sozinho
  * statsRef: opcional, recebe { fps, scale } para diagnóstico
  * astro: chave de ASTROS; o padrão é o deste JARVIS (a bancada troca por ?astro=)
- * linhas: linhas de luz em órbita do astro (prévia; só a bancada liga, por ?linhas=1)
+ * linhas: linhas de luz em órbita do astro (o HUD liga; na bancada, ?linhas=1)
  */
 export default function CosmosScene({ state = 'idle', tier = 'regras', alert = false, energyRef, statsRef, sun = SOL_MAIN,
   astro = ASTRO, linhas = false }) {
