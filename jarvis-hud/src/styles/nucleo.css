@@ -1,4 +1,4 @@
-/* Visual "núcleo": a interface perde a moldura e cede a tela ao anel. Só vale com a classe no <html>.
+/* Visual "núcleo": a interface perde a moldura e cede a tela ao anel. É o padrão; ?visual=cosmos traz o anterior.
    Paleta: design-tokens (Azul flutuante escuro). */
 .visual-nucleo {
   --aurora-1: #2f6bff;

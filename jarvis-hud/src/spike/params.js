@@ -1,5 +1,6 @@
 // SPIKE da fase 0 (descartável): variantes ligadas pela query string.
 // Sem parâmetros, o HUD fica idêntico ao main (sol 0,105 a 0,13 de altura, chamas até 4,5 raios, sem painel).
+//   (o experimento é do visual anterior: junte &visual=cosmos)
 //   ?holo=1        painel de vidro de CPU e RAM; os cards 2D somem
 //   &sol=0.2       raio do sol (fração da altura da tela)
 //   &suny=0.13     altura do centro do sol (fração da altura, acima do meio)
@@ -22,8 +23,10 @@ export const SPIKE = {
   wc: ['toggle', 'always', 'never'].includes(q.get('wc')) ? q.get('wc') : 'toggle',
 }
 
-// ?visual=nucleo: prévia do visual novo (cosmos/nucleo.js e styles/nucleo.css), só no npm run dev
-export const VISUAL = q.get('visual') === 'nucleo' ? 'nucleo' : 'cosmos'
+// Visual do HUD: 'nucleo' (cosmos/nucleo.js e styles/nucleo.css) desde 02/01/2027. O anterior, com astro e galáxia,
+// continua em ?visual=cosmos, também no build, para comparar ou voltar atrás.
+export const visualDe = busca => (new URLSearchParams(busca).get('visual') === 'cosmos' ? 'cosmos' : 'nucleo')
+export const VISUAL = visualDe(typeof location !== 'undefined' ? location.search : '')
 
 export const FLAME_RAIOS = 4.5 // limite de hoje, em raios do sol
 export const FLAME_ABS = FLAME_RAIOS * 0.105 // a mesma área em fração da altura da tela

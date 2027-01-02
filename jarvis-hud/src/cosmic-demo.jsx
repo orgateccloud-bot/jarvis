@@ -2,12 +2,13 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import CosmosScene from './cosmos/CosmosScene.jsx'
 import { ANEL } from './cosmos/nucleo.js'
+import { VISUAL } from './spike/params.js'
 import { TIERS } from './lib/tiers.js'
 import { ASTRO, ASTROS } from './lib/astro.js'
 import './styles/tokens.css'
 
 // Bancada do cosmos: troca astro, estado, classe estelar, alerta e ignição sem precisar da API.
-// Parâmetros de URL: ?astro=anelado&estado=thinking&camada=complexa&alerta=1&linhas=1&visual=nucleo&limpo=1 (limpo esconde os botões)
+// Parâmetros de URL: ?astro=anelado&estado=thinking&camada=complexa&alerta=1&linhas=1&visual=cosmos&limpo=1 (limpo esconde os botões)
 const STATES = { idle: 'Ocioso', listening: 'Ouvindo', thinking: 'Pensando', speaking: 'Falando', waiting: 'Aguardando' }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -18,7 +19,7 @@ function Bancada() {
   const [alert, setAlert] = useState(params.get('alerta') === '1')
   const [astro, setAstro] = useState(ASTROS[params.get('astro')] ? params.get('astro') : ASTRO)
   const [linhas, setLinhas] = useState(params.get('linhas') === '1')
-  const [nucleo, setNucleo] = useState(params.get('visual') === 'nucleo')
+  const [nucleo, setNucleo] = useState(VISUAL === 'nucleo')
   const limpo = params.get('limpo') === '1'
   const [seed, setSeed] = useState(0)
   const energyRef = useRef(0)
