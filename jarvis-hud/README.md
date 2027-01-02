@@ -1,7 +1,7 @@
 # JARVIS HUD
 
-Interface do J.A.R.V.I.S. 4.0: React 19 + Vite, cena WebGL2 (galáxia em expansão e sol cuja classe estelar muda
-com o modelo em uso) e voz pelo navegador (Web Speech: mãos livres, palavra de ativação "Jarvis", aprovação por voz).
+Interface do J.A.R.V.I.S. 4.0: React 19 + Vite, cena WebGL2 (anel luminoso com núcleo de partículas e linhas de
+luz, que reage à conversa e ao modelo em uso) e voz pelo navegador (Web Speech: mãos livres, palavra de ativação "Jarvis", aprovação por voz).
 
 ```bash
 npm ci
@@ -18,6 +18,8 @@ entrega o token na página. Com `npm run dev`, o Vite injeta o token lido de `..
 
 - `src/cosmos/`: cena WebGL2 (`cosmic.html` é a bancada visual; em dev, `window.__cosmosStill({t})` desenha um
   quadro estático).
+- Visual: o padrão é o "núcleo" (`src/cosmos/nucleo.js` e `src/styles/nucleo.css`). O anterior, com o astro e a
+  galáxia, continua em `?visual=cosmos`.
 - `src/lib/voice/`: fala em streaming, gatilhos de voz e correção de termos. Para testar sem microfone, abra com
   `?voz=simulada` e use `window.__voiceInject(texto, final)`.
 - `src/hooks/`, `src/components/`: conversa, aprovações, custos e telemetria.

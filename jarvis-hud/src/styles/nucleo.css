@@ -1,0 +1,83 @@
+/* Visual "núcleo": a interface perde a moldura e cede a tela ao anel. É o padrão; ?visual=cosmos traz o anterior.
+   Paleta: design-tokens (Azul flutuante escuro). */
+.visual-nucleo {
+  --aurora-1: #2f6bff;
+  --aurora-2: #6ea8ff;
+  --aurora-3: #38bdf8;
+  --space: #02040b;
+  --glass: rgba(8, 17, 31, 0.5);
+  --glass-strong: rgba(8, 17, 31, 0.86);
+  --hairline: rgba(110, 168, 255, 0.14);
+  --hairline-strong: rgba(110, 168, 255, 0.4);
+  --text: #e6eefb;
+  --text-muted: #9fb0cc;
+  --text-faint: #7385a6;
+  --font-brand: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+}
+.visual-nucleo .cosmos-fallback {
+  background: radial-gradient(circle at 50% 40%, rgba(47, 107, 255, 0.22), transparent 42%), var(--space);
+}
+
+/* topo: texto solto, sem pílulas */
+.visual-nucleo .brand-name { font-size: 17px; font-weight: 600; letter-spacing: 0.32em; }
+.visual-nucleo .brand-mark { width: 8px; height: 8px; }
+.visual-nucleo .status {
+  background: none; border-color: transparent; box-shadow: none;
+  font-size: 12px; letter-spacing: 0.06em;
+}
+.visual-nucleo .status-phase { text-transform: uppercase; letter-spacing: 0.24em; }
+/* a classe estelar só faz sentido com o astro na tela */
+.visual-nucleo .status-class, .visual-nucleo .kv-estrela { display: none; }
+.visual-nucleo .topbar .icon-btn { background: none; border-color: transparent; }
+.visual-nucleo .topbar .icon-btn:hover { background: rgba(110, 168, 255, 0.1); }
+
+/* cards: sem caixa nem colchetes; um filamento de luz no alto */
+.visual-nucleo .card {
+  padding: 16px 4px 10px;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  text-shadow: 0 1px 10px rgba(2, 4, 11, 0.95);
+}
+.visual-nucleo .card::before {
+  top: 0; left: 0; right: 0; width: auto; height: 1px; border: 0; border-radius: 0;
+  background: linear-gradient(90deg, #cfe2ff, var(--aurora-2) 18%, rgba(110, 168, 255, 0.22) 60%, transparent);
+  box-shadow: 0 0 12px rgba(110, 168, 255, 0.55);
+}
+.visual-nucleo .side-right .card::before { transform: scaleX(-1); }
+.visual-nucleo .card::after { display: none; }
+.visual-nucleo .card-head h2 { font-size: 11px; font-weight: 500; letter-spacing: 0.26em; color: var(--aurora-2); }
+@media (min-width: 901px) {
+  .visual-nucleo .stage { grid-template-columns: 250px minmax(0, 1fr) 270px; }
+}
+@media (max-width: 900px) {
+  .visual-nucleo .panels { padding: 4px 14px; border-radius: var(--radius); background: rgba(5, 11, 22, 0.94); }
+  .visual-nucleo .status-phase { letter-spacing: 0.1em; }
+  .visual-nucleo body:has(.panels.open) .caption { display: none; } /* a legenda fica acima da gaveta */
+}
+
+/* sugestões e dock */
+.visual-nucleo .suggestion { background: none; border-color: transparent; box-shadow: none; padding: 5px 12px; }
+.visual-nucleo .suggestion:hover { border-color: var(--hairline-strong); }
+.visual-nucleo .dock {
+  background: rgba(8, 17, 31, 0.72);
+  border-color: rgba(110, 168, 255, 0.3);
+  box-shadow: 0 0 34px -8px rgba(47, 107, 255, 0.55);
+}
+.visual-nucleo .modes { background: none; }
+.visual-nucleo .msg-user { background: rgba(47, 107, 255, 0.28); border-color: var(--hairline-strong); }
+.visual-nucleo .boot-brand { text-shadow: 0 0 34px rgba(110, 168, 255, 0.7); letter-spacing: 0.3em; }
+
+/* área clicável e legenda acompanham o anel (ANEL e ANEL_CONVERSA em cosmos/nucleo.js) */
+.visual-nucleo .caption { letter-spacing: 0.08em; }
+@media (min-aspect-ratio: 85/100) {
+  .visual-nucleo .sun-hit { top: 41vh; width: 35vh; height: 35vh; transition: top 700ms, width 700ms, height 700ms; }
+  /* dica dentro do anel, na parte escura; a fala transcrita, mais longa, abaixo dele */
+  .visual-nucleo .caption { top: 51vh; font-size: 12px; line-height: 1.35; max-width: 20vh; white-space: normal; }
+  .visual-nucleo .caption.live { top: 64vh; font-size: 16px; max-width: min(640px, calc(100vw - 32px)); white-space: nowrap; }
+  .visual-nucleo.em-conversa .sun-hit { top: 29vh; width: 21vh; height: 21vh; }
+  .visual-nucleo.em-conversa .caption {
+    top: 42vh; max-width: min(640px, calc(100vw - 32px)); white-space: nowrap;
+    padding: 4px 14px; border-radius: 999px; background: var(--glass-strong);
+  }
+}

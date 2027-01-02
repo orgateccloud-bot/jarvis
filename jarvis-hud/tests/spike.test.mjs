@@ -1,7 +1,7 @@
 // SPIKE da fase 0: funções puras do arranjo e do limite das chamas. Rode: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FLAME_ABS, flameLim } from '../src/spike/params.js'
+import { FLAME_ABS, flameLim, visualDe } from '../src/spike/params.js'
 import { alvoSol, painelCPU, solPx } from '../src/spike/arranjo.js'
 
 test('sem "abs", as chamas vão até 4,5 raios como no main', () => {
@@ -32,4 +32,10 @@ test('o painel entra 30% do raio no disco do sol e cabe na tela nos dois estados
     assert.ok(Math.abs(p.left + p.w * escala - (cx - rp * 0.7)) <= 1)
     assert.ok(p.left >= 0 && p.top >= 0, `${palco ? 'palco' : 'repouso'}: ${p.left},${p.top}`)
   }
+})
+
+test('o visual núcleo é o padrão, e ?visual=cosmos traz o anterior', () => {
+  assert.equal(visualDe(''), 'nucleo')
+  assert.equal(visualDe('?visual=outro'), 'nucleo')
+  assert.equal(visualDe('?visual=cosmos'), 'cosmos')
 })

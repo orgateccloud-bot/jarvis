@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { VERT, fragDoAstro } from './shaders.js'
+import { fragDoNucleo } from './nucleo.js'
 import { fpsAlvo, proximoQuadro, pulsoDaEspera } from './pacing.js'
 import { TIERS, hexToRgb } from '../lib/tiers.js'
 import { ASTRO, astroDe } from '../lib/astro.js'
@@ -49,9 +50,11 @@ function noiseTexture(gl) {
  * energyRef: ref 0..1 "chutado" a cada trecho/palavra; decai sozinho
  * statsRef: opcional, recebe { fps, scale } para diagnóstico
  * astro: chave de ASTROS; o padrão é o deste JARVIS (a bancada troca por ?astro=)
+ * linhas: linhas de luz em órbita do astro (o HUD liga; na bancada, ?linhas=1)
+ * visual: 'cosmos' (astro e galáxia) ou 'nucleo' (anel e partículas, cosmos/nucleo.js)
  */
 export default function CosmosScene({ state = 'idle', tier = 'regras', alert = false, energyRef, statsRef, sun = SOL_MAIN,
-  astro = ASTRO }) {
+  astro = ASTRO, linhas = false, visual = 'cosmos' }) {
   const canvasRef = useRef(null)
   const target = useRef({ state, tier, alert, sun })
   // o laço de animação lê target a cada quadro; atualizar depois do render (regra react-hooks/refs)
@@ -75,7 +78,8 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
     const createResources = () => {
       canvas.classList.add('cosmos-fallback') // gradiente enquanto o shader compila
       vs = shader(gl, gl.VERTEX_SHADER, VERT)
-      fs = shader(gl, gl.FRAGMENT_SHADER, fragDoAstro(astroDe(astro).id))
+      fs = shader(gl, gl.FRAGMENT_SHADER, visual === 'nucleo'
+        ? fragDoNucleo(astroDe(astro).id) : fragDoAstro(astroDe(astro).id, linhas))
       prog = gl.createProgram()
       gl.attachShader(prog, vs)
       gl.attachShader(prog, fs)
@@ -179,7 +183,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       gl.uniform1f(U.uTemp, cur.temp)
       gl.uniform1f(U.uGiant, cur.giant)
       gl.uniform3fv(U.uTint, cur.tint)
-      const r = mobile ? 0.085 : sol.r
+      const r = mobile ? (visual === 'nucleo' ? 0.1 : 0.085) : sol.r
       gl.uniform2f(U.uSun, mobile ? 0 : sol.x, mobile ? 0.17 : sol.y)
       gl.uniform1f(U.uSunR, r)
       gl.uniform1f(U.uFlameLim, flameLim(r))
@@ -316,7 +320,7 @@ export default function CosmosScene({ state = 'idle', tier = 'regras', alert = f
       canvas.removeEventListener('webglcontextrestored', onRestored)
       deleteResources()
     }
-  }, [energyRef, statsRef, astro])
+  }, [energyRef, statsRef, astro, linhas, visual])
 
   return <canvas ref={canvasRef} className="cosmos" aria-hidden="true" />
 }

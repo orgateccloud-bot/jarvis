@@ -3,11 +3,13 @@ import { astroDe } from '../lib/astro.js'
 import { NOME } from '../lib/marca.js'
 import { ESPERA } from '../lib/atividade.js'
 
-const linhas = astro => [astroDe(astro).abertura, 'Desdobrando a galáxia', 'Conectando ao Claude', 'Sistemas online']
+const linhas = (astro, visual) => visual === 'nucleo'
+  ? ['Acendendo o núcleo', 'Alinhando as órbitas', 'Conectando ao Claude', 'Sistemas online']
+  : [astroDe(astro).abertura, 'Desdobrando a galáxia', 'Conectando ao Claude', 'Sistemas online']
 
 /** Textos da sequência de ignição, sincronizados com o boot do cosmos (~3,2 s). */
-export function BootIgnition({ nome = NOME, astro }) {
-  const LINES = linhas(astro)
+export function BootIgnition({ nome = NOME, astro, visual }) {
+  const LINES = linhas(astro, visual)
   const [step, setStep] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setStep(s => s + 1), 850)
@@ -43,17 +45,18 @@ export function SunButton({ mode, speaking, onClick, disabled }) {
   )
 }
 
-const dica = (mode, astro) => mode === 'off' ? `Clique no ${astroDe(astro).chamado} para conversar`
+const dica = (mode, astro, visual) => mode === 'off'
+  ? `Clique no ${visual === 'nucleo' ? 'núcleo' : astroDe(astro).chamado} para conversar`
   : mode === 'wake' ? 'Diga “Jarvis” para começar' : ''
 
 /** Legenda sob o sol: o que o usuário está dizendo, o que o JARVIS está fazendo, ou uma dica do que fazer. */
-export function Caption({ mode, phase, caption, atividade, astro }) {
+export function Caption({ mode, phase, caption, atividade, astro, visual }) {
   let text = caption
   if (!text) {
     if (phase === 'listening') text = 'Ouvindo…'
     else if (phase === 'waiting') text = ESPERA
     else if (phase === 'thinking') text = `${atividade || 'Pensando'}…`
-    else if (phase === 'idle') text = dica(mode, astro)
+    else if (phase === 'idle') text = dica(mode, astro, visual)
   }
   if (!text) return null
   return (
